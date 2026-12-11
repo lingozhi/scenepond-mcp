@@ -1,0 +1,22 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required:
+      - scenepondApiKey
+    properties:
+      scenepondApiKey:
+        type: string
+        description: Scenepond API Key (sk-...) from https://open.scenepond.ai
+      outputDir:
+        type: string
+        description: Optional local directory for saving generated MP4 and PNG artifacts
+  commandFunction: |-
+    (config) => ({
+      command: 'node',
+      args: ['dist/cli.js'],
+      env: {
+        SCENEPOND_API_KEY: config.scenepondApiKey,
+        ...(config.outputDir ? { SCENEPOND_OUTPUT_DIR: config.outputDir } : {})
+      }
+    })

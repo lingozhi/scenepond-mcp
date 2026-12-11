@@ -1,0 +1,7 @@
+node_modules/
+dist/
+output/
+*.tgz
+.env
+.DS_Store
+scenepond_config.json

@@ -1,0 +1,65 @@
+{
+  "name": "@scenepond/mcp-server",
+  "mcpName": "io.github.lingozhi/scenepond-mcp",
+  "version": "0.1.0",
+  "description": "Official Model Context Protocol (MCP) server for Scenepond (open.scenepond.ai) — multimodal AI video, image, storyboard director, and studio workflows",
+  "homepage": "https://open.scenepond.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lingozhi/scenepond-mcp.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "scenepond-mcp": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "dist/*.map",
+    "server.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/test/*.test.js",
+    "start": "node dist/cli.js",
+    "start:http": "node dist/cli.js --transport http"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "scenepond",
+    "ai-video",
+    "seedance",
+    "happywan",
+    "seedream",
+    "nano-banana",
+    "text-to-video",
+    "image-to-video",
+    "storyboard",
+    "ecommerce"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  }
+}
