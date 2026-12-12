@@ -1,6 +1,6 @@
 {
   "name": "@scenepond/mcp-server",
-  "mcpName": "io.github.lingozhi/scenepond-mcp",
+  "mcpName": "ai.scenepond/mcp",
   "version": "0.1.0",
   "description": "Official Model Context Protocol (MCP) server for Scenepond (open.scenepond.ai) — multimodal AI video, image, storyboard director, and studio workflows",
   "homepage": "https://open.scenepond.ai",

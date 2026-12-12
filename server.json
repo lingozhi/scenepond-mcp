@@ -1,39 +1,14 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.lingozhi/scenepond-mcp",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.scenepond/mcp",
   "title": "Scenepond Studio MCP",
   "description": "Multimodal AI video (Seedance 2.5, HappyWan 45s), 4K SKU image retouch, and storyboard director.",
   "version": "0.1.0",
-  "websiteUrl": "https://open.scenepond.ai",
+  "websiteUrl": "https://open.scenepond.ai/zh/integrations/mcp",
   "repository": {
     "url": "https://github.com/lingozhi/scenepond-mcp",
     "source": "github"
   },
-  "packages": [
-    {
-      "registryType": "npm",
-      "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "@scenepond/mcp-server",
-      "version": "0.1.0",
-      "transport": {
-        "type": "stdio"
-      },
-      "environmentVariables": [
-        {
-          "name": "SCENEPOND_API_KEY",
-          "description": "Scenepond API Key (sk-...) created at https://open.scenepond.ai",
-          "isRequired": true,
-          "isSecret": true
-        },
-        {
-          "name": "SCENEPOND_OUTPUT_DIR",
-          "description": "Optional local directory to auto-download generated MP4/PNG files",
-          "isRequired": false,
-          "isSecret": false
-        }
-      ]
-    }
-  ],
   "remotes": [
     {
       "type": "streamable-http",
