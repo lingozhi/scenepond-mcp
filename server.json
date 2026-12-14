@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.scenepond/mcp",
   "title": "Scenepond Studio CLI & Progressive MCP",
-  "description": "Progressive-disclosure AI video (Seedance 2.5, HappyWan 45s), 4K SKU image retouch & storyboard MCP + CLI.",
+  "description": "Progressive AI video (Seedance 2.5, HappyWan 45s), 4K image retouch & storyboard CLI + MCP.",
   "version": "0.2.0",
   "websiteUrl": "https://open.scenepond.ai/zh/integrations/mcp",
   "repository": {
