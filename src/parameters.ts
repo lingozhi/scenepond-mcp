@@ -1,5 +1,5 @@
 import { IMAGE_MODEL_IDS } from "./catalog.js";
-import { ScenepondAPIError, ScenepondClient } from "./client.js";
+import { assertSafeRemoteImageUrl, ScenepondAPIError, ScenepondClient } from "./client.js";
 
 /**
  * Resolves an input image reference:
@@ -19,11 +19,13 @@ export async function resolveImageInput(
       code: "empty_image_reference",
     });
   }
-  if (
-    trimmed.startsWith("scenepond-input://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("http://")
-  ) {
+  if (trimmed.startsWith("scenepond-input://")) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    if (!client.config.allowLocalFilesystem) {
+      await assertSafeRemoteImageUrl(trimmed);
+    }
     return trimmed;
   }
   if (trimmed.startsWith("data:image/")) {

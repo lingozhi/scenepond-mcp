@@ -14,6 +14,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+import { getCredentialsFilePath } from "./auth.js";
 import { DEFAULT_BASE_URL, USER_AGENT } from "./catalog.js";
 import { BoundedTtlCache } from "./lru.js";
 
@@ -203,7 +204,9 @@ function isInternalServiceHostname(urlStr: string): boolean {
 function loadLocalConfigFile(): Record<string, unknown> {
   const candidates = [
     process.env.SCENEPOND_CONFIG_PATH,
+    getCredentialsFilePath(),
     resolve(process.cwd(), "scenepond_config.json"),
+    join(homedir(), ".scenepond", "credentials.json"),
     join(homedir(), ".scenepond", "config.json"),
   ].filter((p): p is string => Boolean(p && p.trim()));
 
@@ -245,7 +248,7 @@ export function resolveScenepondConfig(
 
   if (requireApiKey && !apiKey) {
     const hint = allowLocalFilesystem
-      ? "请设置环境变量 SCENEPOND_API_KEY=\"sk-...\"，或在 ~/.scenepond/config.json 中配置 {\"api_key\": \"sk-...\"}。前往 https://open.scenepond.ai 可创建 API Key。"
+      ? "请在终端运行 `npx -y scenepond auth login` 浏览器一键登录，或设置环境变量 SCENEPOND_API_KEY=\"sk-...\"。"
       : "请在 MCP 请求头中携带 Authorization: Bearer sk-...（前往 https://open.scenepond.ai 创建 API Key）。";
     throw new ScenepondAPIError(`未配置 Scenepond API Key。${hint}`, {
       code: "missing_api_key",
@@ -351,7 +354,7 @@ function isPrivateOrReservedIp(ip: string): boolean {
   return true;
 }
 
-async function assertSafeRemoteImageUrl(rawUrl: string): Promise<URL> {
+export async function assertSafeRemoteImageUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);

@@ -9,10 +9,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
+import { DeviceAuthRelay } from "./auth.js";
 import { SERVER_NAME, SERVER_VERSION } from "./catalog.js";
 import type { ScenepondClientOptions } from "./client.js";
 import { logEvent, type LogLevel, resolveLogLevel } from "./logger.js";
-import { createScenepondMcpServer } from "./server.js";
+import { createScenepondMcpServer, type McpToolsetMode } from "./server.js";
 
 export interface ScenepondHttpServerOptions extends ScenepondClientOptions {
   host?: string;
@@ -21,6 +22,8 @@ export interface ScenepondHttpServerOptions extends ScenepondClientOptions {
   ssePath?: string;
   messagesPath?: string;
   corsOrigin?: string;
+  toolset?: McpToolsetMode;
+  deviceAuthRelay?: DeviceAuthRelay;
   /**
    * Keep false (default) for multi-tenant remote deployments so callers cannot
    * read or write arbitrary host filesystem paths.
@@ -191,7 +194,35 @@ export function createScenepondHttpServer(
   const logLevel = options.logLevel ?? resolveLogLevel("info");
 
   const ipStates = new Map<string, IpRateState>();
+  const deviceAuthIpStates = new Map<string, { windowStartMs: number; count: number }>();
   const activeSseSessions = new Map<string, ActiveSseSession>();
+  const deviceRelay = options.deviceAuthRelay ?? new DeviceAuthRelay();
+
+  function checkDeviceAuthRateLimit(ip: string): boolean {
+    const now = Date.now();
+    if (!deviceAuthIpStates.has(ip) && deviceAuthIpStates.size >= MAX_TRACKED_IP_BUCKETS) {
+      const oldest = deviceAuthIpStates.keys().next().value;
+      if (oldest !== undefined) deviceAuthIpStates.delete(oldest);
+    }
+    let st = deviceAuthIpStates.get(ip);
+    if (!st || now - st.windowStartMs >= 60_000) {
+      st = { windowStartMs: now, count: 0 };
+      deviceAuthIpStates.set(ip, st);
+    }
+    if (st.count >= 30) {
+      return false;
+    }
+    st.count += 1;
+    return true;
+  }
+
+  function resolveRequestedToolset(url: URL): McpToolsetMode {
+    const q = (url.searchParams.get("toolset") || "").trim().toLowerCase();
+    if (q === "legacy" || q === "progressive" || q === "all") {
+      return q;
+    }
+    return options.toolset ?? "progressive";
+  }
 
   function checkAndAcquireIpSlot(ip: string): {
     allowed: boolean;
@@ -286,18 +317,135 @@ export function createScenepondHttpServer(
         JSON.stringify({
           status: "ok",
           ok: true,
-          service: SERVER_NAME,
+          service: "scenepond-mcp",
+          cli: SERVER_NAME,
           version: SERVER_VERSION,
+          toolset: options.toolset ?? "progressive",
           transports: ["streamable-http", "sse"],
           endpoints: {
             streamable_http: endpointPath,
             legacy_sse: ssePath,
             legacy_messages: messagesPath,
+            cli_device_auth: "/auth/device/start",
           },
           active_sse_sessions: activeSseSessions.size,
         }),
       );
       return;
+    }
+
+    // 2b. Encrypted CLI Device Authorization Relay (RSA-OAEP-256 + PKCE S256, zero plaintext keys)
+    if (pathname.startsWith("/auth/device/")) {
+      const clientIp = extractClientIp(req);
+      if (!checkDeviceAuthRateLimit(clientIp)) {
+        res.writeHead(429, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Retry-After": "10",
+        });
+        res.end(
+          JSON.stringify({
+            error: true,
+            code: "device_auth_rate_limited",
+            message: "Too many CLI authorization attempts. Please retry shortly.",
+          }),
+        );
+        return;
+      }
+
+      try {
+        if (req.method === "POST" && pathname === "/auth/device/start") {
+          const body = (await readJsonBody(req, 16 * 1024)) as
+            | Record<string, unknown>
+            | undefined;
+          const started = deviceRelay.startSession({
+            publicKey: String(body?.public_key || ""),
+            codeChallenge: String(body?.code_challenge || ""),
+            deviceLabel:
+              typeof body?.device_label === "string"
+                ? body.device_label
+                : undefined,
+          });
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify(started));
+          return;
+        }
+
+        if (req.method === "GET" && pathname === "/auth/device/info") {
+          const userCode = reqUrl.searchParams.get("user_code") || "";
+          const info = deviceRelay.getPublicInfo(userCode);
+          if (!info) {
+            res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(
+              JSON.stringify({
+                error: true,
+                code: "device_code_not_found",
+                message: "CLI verification code expired or not found.",
+              }),
+            );
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify(info));
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/auth/device/approve") {
+          const body = (await readJsonBody(req, 16 * 1024)) as
+            | Record<string, unknown>
+            | undefined;
+          const approved = deviceRelay.approveSession({
+            userCode: String(body?.user_code || ""),
+            encryptedPayload: String(body?.encrypted_payload || ""),
+            keyName:
+              typeof body?.key_name === "string" ? body.key_name : undefined,
+          });
+          logEvent(
+            "info",
+            "cli_device_auth_approved",
+            { user_code_prefix: approved.user_code.slice(0, 2) },
+            logLevel,
+          );
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify(approved));
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/auth/device/poll") {
+          const body = (await readJsonBody(req, 16 * 1024)) as
+            | Record<string, unknown>
+            | undefined;
+          const polled = deviceRelay.pollSession({
+            deviceCode: String(body?.device_code || ""),
+            codeVerifier: String(body?.code_verifier || ""),
+          });
+          const status =
+            polled.status === "invalid_grant"
+              ? 400
+              : polled.status === "expired_token"
+                ? 410
+                : 200;
+          res.writeHead(status, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(JSON.stringify(polled));
+          return;
+        }
+
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Not Found" }));
+        return;
+      } catch (authErr) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            error: true,
+            code: "invalid_device_auth_request",
+            message:
+              authErr instanceof Error ? authErr.message : "Bad device auth request",
+          }),
+        );
+        return;
+      }
     }
 
     // 3. Root landing metadata so visiting https://mcp.scenepond.ai in a browser gives helpful onboarding JSON
@@ -381,6 +529,7 @@ export function createScenepondHttpServer(
       const requestApiKey = extractRequestApiKey(req) || options.apiKey;
       const mcpServer = createScenepondMcpServer({
         ...options,
+        toolset: resolveRequestedToolset(reqUrl),
         apiKey: requestApiKey,
         allowLocalFilesystem: allowRemoteFs,
         logLevel,
@@ -563,6 +712,7 @@ export function createScenepondHttpServer(
     const requestApiKey = extractRequestApiKey(req) || options.apiKey;
     const mcpServer = createScenepondMcpServer({
       ...options,
+      toolset: resolveRequestedToolset(reqUrl),
       apiKey: requestApiKey,
       allowLocalFilesystem: allowRemoteFs,
       logLevel,

@@ -1,136 +1,102 @@
-# scenepond-mcp 🎬 — Scenepond 全量工作室官方 MCP 服务
+# Scenepond CLI, Agent Skills & Progressive MCP (`scenepond`)
 
-面向 **AI 漫剧 / 短剧工作室**、**电商视觉团队** 与 **AI Agent 开发者** 打造的 [Scenepond (`https://open.scenepond.ai`)](https://open.scenepond.ai) 官方 **Model Context Protocol (MCP)** 服务包。
-
-只需 **一枚 Scenepond API Key**，即可在 **Claude Desktop、Cursor、Claude Code、Windsurf、Cherry Studio、Antigravity、Dify、n8n** 等任意 MCP 客户端里一句话跑通：
-> **「剧本拆镜 / 商品卖点提炼 → 角色设定与白底图 100% 保真换场景 (1K/2K/4K) → 5s~45s 多镜头连续有声视频 + 自动落盘归档」**
+Official **2026 Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progressive-Disclosure MCP Server** for **[Scenepond](https://open.scenepond.ai)** — 75+ multimodal AI video (`Seedance 2.5`, `HappyWan 45s` lip-sync), 4K product & character image (`Nano Banana 3`, `Seedream 5.5`, `GPT Image 2.6`), and storyboard director models under one balance.
 
 ---
 
-## ✨ 核心特性
+## 1. Quick Start: Agent Skills + CLI (Recommended, Zero Context Bloat)
 
-1. **双传输模式同时支持（本地 `stdio` + 云端远程 `Streamable HTTP`）**：
-   - **本地 `stdio` 模式（`npx` 一键接入）**：支持**直接读取本地角色图/商品白底图**（自动走免费输入存储 `POST /v1/media/images` + SHA-256 去重缓存，彻底免自建 OSS/S3 图床），出片后可**自动下载原画 `.mp4` / `.png` 到本地目录**。
-   - **远程 `Streamable HTTP` 模式（`/mcp` 多租户安全服务）**：支持 Docker 一键部署为云端远程端点（如 `https://mcp.scenepond.ai/mcp`），客户端直接通过请求头 `Authorization: Bearer sk-...` 隔离鉴权，默认自动沙箱屏蔽服务端本地磁盘读写并内置 SSRF 内网防护。
-2. **智能混合等待 + 防重复扣费铁律**：
-   - `POST /v1/tasks` 网络超时**绝不自动重发扣费请求**；旗舰 `bytedance/seedance-2.5/*` 自动注入 `Idempotency-Key` 并通过 `/v1/tasks/receipts/{key}` 无损恢复回执。
-   - 生成工具默认开启安全短等待窗口（图片 35s、视频 25s，避开 Claude / Cursor 60s 客户端工具超时断连）：窗口内完成直接交付成品；仍在渲染则以非报错状态返回 `status: "in_progress"` 与 `task_id`，引导 AI 自动调用免费的 `scenepond_get_task` 跟进到底，彻底杜绝 Agent 误判重提导致双倍扣费。
-3. **实时 `/api/pricing` Schema 自适应**：
-   - 自动同步线上模型目录与 `parameters_schema`，跨 Seedance 2.5 (JS/CS/MS/Standard)、HappyWan 45s 口型同步、Wan 3.0、MiniMax、Seedream 5.5、Nano Banana 3、GPT Image 2.6 自动适配参数结构。
+### Install Official Agent Skill (Claude Code, Cursor, Codex, Antigravity, Windsurf, OpenCode)
+
+```bash
+npx skills add https://open.scenepond.ai
+# or directly from GitHub:
+npx skills add lingozhi/scenepond-mcp
+```
+
+### Install CLI & 1-Click Encrypted Browser Sign-In
+
+```bash
+npm install -g scenepond
+scenepond auth login
+```
+
+`scenepond auth login` generates an ephemeral RSA-2048 OAEP keypair + PKCE `S256` verifier locally, opens `https://open.scenepond.ai/cli/auth`, and decrypts your dedicated revocable API key end-to-end into `~/.config/scenepond/credentials.json` (`0600`). Over SSH/containers, pass `--no-browser` or set `SCENEPOND_API_KEY="sk-..."`.
+
+### Progressive CLI Workflow (`models` → `schema` → `--dry-run` → `run`)
+
+Results are pure JSON on `stdout`; progress logs go to `stderr` (pipe directly to `jq`).
+
+```bash
+# 1. Discover live models & inspect exact JSON Schema (free, no credentials required)
+scenepond models "seedance" --recommended
+scenepond schema scenepond-js/seedance-2.5/image-to-video
+
+# 2. Preview normalized request payload with zero charge (--dry-run)
+scenepond video --prompt "Neon rainy alley slow dolly-in" --first-frame ./shot1.png --dry-run
+
+# 3. Generate 2K/4K e-commerce lifestyle image (auto-uploads local image for free)
+scenepond image --prompt "Place perfume bottle on sunlit marble vanity, keep label 100% intact" \
+  --image ./sku.png --resolution 2K --aspect-ratio 9:16 --out ./outputs
+
+# 4. Render voiced 9:16 video & auto-save MP4 locally
+scenepond video --prompt "Camera slowly orbits bottle as warm sunlight shifts" \
+  --first-frame ./outputs/hero.png --duration 5 --aspect-ratio 9:16 --out ./outputs
+
+# 5. Free task polling / receipt recovery (never re-submit in_progress tasks!)
+scenepond task <task_id> --wait 90 --out ./outputs
+```
 
 ---
 
-## 🚀 快速接入配置
+## 2. Progressive-Disclosure MCP Server (`v0.2.0`)
 
-前往 [https://open.scenepond.ai](https://open.scenepond.ai) 创建一枚 `sk-...` API Key 后：
+Exposes **5 compact, orthogonal tools** (`scenepond_search`, `scenepond_schema`, `scenepond_execute`, `scenepond_task`, `scenepond_account`) with typed **`outputSchema` + `structuredContent`** and `dry_run: true` preview — cutting upfront tool token footprint by ~70%.
 
-### 方式一：本地 `npx` 一键接入（Claude Desktop / Cursor / Cherry Studio / Windsurf 推荐）
+### Claude Code (1-Line Remote Streamable HTTP)
 
-已发布至 npm 官方源，可直接使用 `npx -y scenepond-mcp`：
+```bash
+claude mcp add --transport http scenepond https://mcp.scenepond.ai/mcp \
+  --header "Authorization: Bearer YOUR_SCENEPOND_API_KEY"
+```
+
+### Universal Agent Installer (`npx add-mcp`)
+
+```bash
+npx add-mcp https://mcp.scenepond.ai/mcp
+```
+
+### OpenAI Codex (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.scenepond]
+url = "https://mcp.scenepond.ai/mcp"
+bearer_token_env_var = "SCENEPOND_API_KEY"
+```
+
+### Local `stdio` MCP (reuses `scenepond auth login` credentials automatically + local file upload/auto-save)
+
+```bash
+claude mcp add scenepond -- npx -y scenepond mcp
+```
+
+Or in `claude_desktop_config.json` / `.cursor/mcp.json`:
 
 ```json
 {
   "mcpServers": {
     "scenepond": {
       "command": "npx",
-      "args": ["-y", "scenepond-mcp"],
-      "env": {
-        "SCENEPOND_API_KEY": "sk-你的Scenepond密钥",
-        "SCENEPOND_OUTPUT_DIR": "~/Downloads/scenepond"
-      }
+      "args": ["-y", "scenepond", "mcp"]
     }
   }
 }
 ```
 
-> 本地源码运行示例：
-> ```bash
-> cd integrations/scenepond-mcp
-> bun install && bun run build
-> ```
-> 然后在客户端配置 `"command": "node"`, `"args": ["/绝对路径/integrations/scenepond-mcp/dist/cli.js"]`。
-
-### 方式二：Claude Code 一键添加
-
-```bash
-claude mcp add scenepond -e SCENEPOND_API_KEY=sk-你的密钥 -- npx -y scenepond-mcp
-```
-
-### 方式三：部署为官网远程云端服务（Streamable HTTP `/mcp` + Legacy SSE `/sse` 双兼容）
-
-支持部署到 Railway 独立服务并绑定官网子域名（如 `https://mcp.scenepond.ai`），同时暴露新标准 `POST /mcp`（Streamable HTTP）和向下兼容的 `GET /sse` + `POST /messages`（Legacy SSE），以及对齐线上飞书监控的 `GET /healthz`（返回 `{"status":"ok"}`）：
-
-```bash
-# 生产启动示例（支持 Railway 内网调网关 + 对外返回公网成品域名）
-SCENEPOND_BASE_URL=http://scenepond-api.railway.internal:3000 \
-SCENEPOND_PUBLIC_BASE_URL=https://open.scenepond.ai \
-SCENEPOND_MCP_HOST=0.0.0.0 \
-SCENEPOND_MCP_PORT=8788 \
-node dist/cli.js --transport http
-
-# 或使用 Docker 构建启动
-docker build -t scenepond-mcp .
-docker run -d -p 8788:8788 --name scenepond-mcp scenepond-mcp
-```
-
-用户在支持远程 MCP 的客户端（Cursor / Cherry Studio / Windsurf / Dify / Coze / Web Agent）只需填写：
-```json
-{
-  "mcpServers": {
-    "scenepond": {
-      "url": "https://mcp.scenepond.ai/mcp",
-      "headers": {
-        "Authorization": "Bearer sk-用户的Scenepond密钥"
-      }
-    }
-  }
-}
-```
-> 若使用仅支持旧版 HTTP+SSE 的客户端（如早期版本 Cherry Studio / Dify），将 `url` 填为 `https://mcp.scenepond.ai/sse` 即可自动兼容。
+*(Pass `--legacy-tools` or connect to `https://mcp.scenepond.ai/mcp?toolset=legacy` if an existing workflow relies on the v0.1 10-tool names.)*
 
 ---
 
-## 🧰 内置工具（10 Tools）、资源（2 Resources）与工作流模板（3 Prompts）
+## License
 
-### Tools
-| 工具名 | 用途 | 是否扣费 |
-| :--- | :--- | :--- |
-| `scenepond_list_models` | 查询线上实时模型目录、主力推荐标签与单价说明 | 免费只读 |
-| `scenepond_get_model_schema` | 查询任意模型的精确 `parameters_schema` 与计费配置 | 免费只读 |
-| `scenepond_check_balance` | 查询当前 API Key 剩余美元额度、累计用量与过期时间 | 免费只读 |
-| `scenepond_upload_image` | 上传本地图片 / URL / Base64 到免费输入存储，返回 `scenepond-input://<uuid>` | 免费（带 SHA-256 缓存） |
-| `scenepond_studio_director` | **漫剧多镜拆解导演** & **电商白底图换场景+短视频视觉导演**（输出结构化首帧/运镜 Prompt） | 按对话模型低价计费 |
-| `scenepond_generate_image` | 漫剧角色关键帧生成 & 电商商品 100% 保真换场景精修（Seedream 5.5 / Nano Banana 3 1K~4K / GPT Image 2.6） | 按张计费 |
-| `scenepond_generate_video` | 文生视频 / 首尾帧控场生视频 / 多角色参考一致性视频 / HappyWan 45s 口型同步长镜头 | 按秒计费 |
-| `scenepond_edit_video` | 基于 `bytedance/seedance-2.5/video-edit` 对已有视频做画风重绘、光影改造或主体替换 | 按秒计费 |
-| `scenepond_submit_task` | 通用原生 `POST /v1/tasks` 提交入口，前向兼容所有新上线异步模型 | 按模型计费 |
-| `scenepond_get_task` | 免费轮询等待任务进度、通过 `idempotency_key` 恢复断网回执、获取/下载 14 天内成品 | 免费只读 |
-
-### Resources & Prompts
-- **Resources**：
-  - `scenepond://guide/studio-playbook` — 工作室主力模型选型、免图床直传与防重扣指南
-  - `scenepond://catalog/recommended-models` — 精选主力模型结构化清单
-- **Prompts**：
-  - `comic-drama-multishot` — 漫剧 / 短剧小说拆镜 → 角色锚点首帧 → 连续有声短剧工作流
-  - `ecommerce-sku-hero-pack` — 电商白底图 → 2K/4K 保真换场景主图 → 5 秒高转化主图视频
-  - `resume-or-download-task` — 粘贴 `task_id` 或 `idempotency_key` 免费取回并下载成品
-
----
-
-## ⚙️ 环境变量一览
-
-| 变量名 | 默认值 | 说明 |
-| :--- | :--- | :--- |
-| `SCENEPOND_API_KEY` | 无 | Scenepond API Key (`sk-...`)；也可放 `~/.scenepond/config.json` |
-| `SCENEPOND_BASE_URL` | `https://open.scenepond.ai` | Scenepond 网关地址 |
-| `SCENEPOND_OUTPUT_DIR` | 无 | `stdio` 模式下自动将生成的 MP4 / PNG 下载落盘到该目录 |
-| `SCENEPOND_MAX_RESERVATION` | `0` | 单次任务最大预扣额度熔断保护（`0` 为不限制） |
-| `SCENEPOND_MCP_TRANSPORT` | `stdio` | 传输协议：`stdio` 或 `http` |
-| `SCENEPOND_MCP_HOST` | `127.0.0.1` | HTTP 模式监听地址（Docker 中默认 `0.0.0.0`） |
-| `SCENEPOND_MCP_PORT` | `8788` | HTTP 模式监听端口（亦兼容 `PORT`） |
-| `SCENEPOND_MCP_PATH` | `/mcp` | Streamable HTTP 挂载路径 |
-| `SCENEPOND_ALLOW_REMOTE_FS` | `0` | 远程 HTTP 模式下默认 `0` 禁用本地磁盘读写以确保多租户安全 |
-
-## 📄 License
-
-MIT License
+MIT

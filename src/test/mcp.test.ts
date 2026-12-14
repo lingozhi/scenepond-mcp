@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
@@ -16,12 +18,16 @@ import {
   BoundedTtlCache,
   buildVideoParameters,
   createScenepondMcpServer,
+  encryptApprovalPayloadForCli,
   redactSecrets,
   resolveImageModelAndParameters,
+  runEncryptedBrowserLogin,
   ScenepondClient,
   selectDefaultVideoModel,
   startScenepondHttpServer,
 } from "../index.js";
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -428,7 +434,7 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     assert.equal(anyOfDraftParams.aspect_ratio, "16:9");
   });
 
-  it("completes full studio MCP workflow over InMemoryTransport including live MCP notifications/progress", async () => {
+  it("completes progressive 5-tool MCP workflow (outputSchema + structuredContent + dry_run) over InMemoryTransport", async () => {
     const server = createScenepondMcpServer({
       apiKey: "sk-studio-local",
       baseUrl: gatewayBaseUrl,
@@ -443,60 +449,89 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     ]);
 
     const toolsList = await client.listTools();
-    assert.equal(toolsList.tools.length, 10);
+    assert.equal(toolsList.tools.length, 5);
+    for (const tool of toolsList.tools) {
+      assert.ok(tool.outputSchema, `Expected outputSchema on ${tool.name}`);
+    }
     const resourcesList = await client.listResources();
     assert.equal(resourcesList.resources.length, 2);
     const promptsList = await client.listPrompts();
     assert.equal(promptsList.prompts.length, 3);
 
+    // 1. Progressive search + schema with structuredContent
+    const searchRes = await client.callTool({
+      name: "scenepond_search",
+      arguments: { query: "seedance", recommended_only: true },
+    });
+    const searchStructured = searchRes.structuredContent as Record<string, unknown>;
+    assert.ok(searchStructured && Number(searchStructured.count) >= 1);
+
+    const schemaRes = await client.callTool({
+      name: "scenepond_schema",
+      arguments: { model: "scenepond-js/seedance-2.5/image-to-video" },
+    });
+    const schemaStructured = schemaRes.structuredContent as Record<string, unknown>;
+    assert.equal(schemaStructured.model, "scenepond-js/seedance-2.5/image-to-video");
+
+    // 2. Zero-charge dry_run preview (does NOT submit task or upload file)
     const sampleImgPath = join(tempDir, "char_anchor.png");
     writeFileSync(
       sampleImgPath,
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     );
     const beforeUploads = uploadCallCount;
+    const beforeSubmits = submitCallCount;
 
-    const up1 = await client.callTool({
-      name: "scenepond_upload_image",
-      arguments: { file_path: sampleImgPath },
-    });
-    const up1Json = JSON.parse(
-      (up1.content as Array<{ type: string; text: string }>)[0].text,
-    );
-    assert.equal(up1Json.cached, false);
-
-    const up2 = await client.callTool({
-      name: "scenepond_upload_image",
-      arguments: { file_path: sampleImgPath },
-    });
-    const up2Json = JSON.parse(
-      (up2.content as Array<{ type: string; text: string }>)[0].text,
-    );
-    assert.equal(up2Json.cached, true);
-    assert.equal(uploadCallCount, beforeUploads + 1);
-
-    const genRes = await client.callTool({
-      name: "scenepond_generate_video",
+    const dryRes = await client.callTool({
+      name: "scenepond_execute",
       arguments: {
+        action: "video",
+        prompt: "镜头环绕推进",
+        first_frame: sampleImgPath,
+        duration: 5,
+        dry_run: true,
+      },
+    });
+    const dryStructured = dryRes.structuredContent as Record<string, unknown>;
+    assert.equal(dryStructured.status, "dry_run");
+    assert.equal(uploadCallCount, beforeUploads);
+    assert.equal(submitCallCount, beforeSubmits);
+
+    // 3. Real execution + SHA-256 cached upload deduplication across 2 shots
+    const genRes = await client.callTool({
+      name: "scenepond_execute",
+      arguments: {
+        action: "video",
         prompt: "镜头环绕推进",
         first_frame: sampleImgPath,
         duration: 5,
         wait_seconds: 0,
       },
     });
-    const genJson = JSON.parse(
-      (genRes.content as Array<{ type: string; text: string }>)[0].text,
-    );
+    const gen2Res = await client.callTool({
+      name: "scenepond_execute",
+      arguments: {
+        action: "video",
+        prompt: "第二镜跟拍",
+        first_frame: sampleImgPath,
+        duration: 5,
+        wait_seconds: 0,
+      },
+    });
+    assert.equal(uploadCallCount, beforeUploads + 1, "Expected SHA-256 upload cache hit");
+    assert.equal((gen2Res.structuredContent as Record<string, unknown>).status, "in_progress");
+
+    const genJson = genRes.structuredContent as Record<string, unknown>;
     assert.equal(genJson.status, "in_progress");
     const taskId = String(genJson.task_id);
 
-    // Follow-up with progress callback to verify live notifications/progress!
+    // 4. Follow-up with scenepond_task + live MCP notifications/progress!
     const outDir = join(tempDir, "downloads");
     artifactAuthHeadersReceived = [];
     const progressEvents: number[] = [];
     const fetchRes = await client.callTool(
       {
-        name: "scenepond_get_task",
+        name: "scenepond_task",
         arguments: {
           task_id: taskId,
           wait_seconds: 15,
@@ -511,12 +546,13 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
       },
     );
     assert.ok(progressEvents.length >= 1, "Expected MCP progress notifications");
-    const fetchJson = JSON.parse(
-      (fetchRes.content as Array<{ type: string; text: string }>)[0].text,
-    );
+    const fetchJson = fetchRes.structuredContent as {
+      status: string;
+      saved_local_paths: string[];
+    };
     assert.equal(fetchJson.status, "succeeded");
     assert.equal(
-      readFileSync(fetchJson.saved_local_paths[0], "utf-8"),
+      readFileSync(fetchJson.saved_local_paths[0]!, "utf-8"),
       "FAKE_MP4_BINARY_PAYLOAD_SCENEPOND",
     );
     assert.equal(artifactAuthHeadersReceived[0], undefined);
@@ -543,8 +579,9 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     simulateNextSubmitTimeout = true;
 
     const res = await client.callTool({
-      name: "scenepond_generate_video",
+      name: "scenepond_execute",
       arguments: {
+        action: "video",
         model: "bytedance/seedance-2.5/text-to-video",
         prompt: "旗舰队列断网回执无损恢复测试",
         duration: 5,
@@ -553,9 +590,7 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     });
 
     assert.equal(submitCallCount, beforeSubmits + 1);
-    const body = JSON.parse(
-      (res.content as Array<{ type: string; text: string }>)[0].text,
-    );
+    const body = res.structuredContent as Record<string, unknown>;
     assert.equal(body.status, "succeeded");
     assert.equal(body.recovered_from_receipt, true);
 
@@ -563,7 +598,7 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     await server.close();
   });
 
-  it("supports Streamable HTTP (/mcp), Legacy SSE (/sse), monitor /healthz, query-secret block, cross-tenant SSE hijack block & IP rate limit", async () => {
+  it("supports Streamable HTTP (/mcp), Legacy SSE (/sse), ?toolset=legacy, encrypted CLI browser auth (/auth/device/*), SSRF guard & IP rate limit", async () => {
     const httpInstance = await startScenepondHttpServer({
       host: "127.0.0.1",
       port: 0,
@@ -592,43 +627,131 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
       const leakBody = (await leakResp.json()) as { code: string };
       assert.equal(leakBody.code, "query_api_key_forbidden");
 
-      // 3. Multi-tenant Streamable HTTP (/mcp)
+      // 3. Multi-tenant Streamable HTTP (/mcp) progressive 5-tool mode
       const clientA = new Client({ name: "tenant-a", version: "1.0.0" });
       await clientA.connect(
         new StreamableHTTPClientTransport(new URL(`${baseHttp}/mcp`), {
           requestInit: { headers: { Authorization: "Bearer sk-tenant-alpha" } },
         }),
       );
+      const listedProgressive = await clientA.listTools();
+      assert.equal(listedProgressive.tools.length, 5);
+
       const balA = await clientA.callTool({
-        name: "scenepond_check_balance",
+        name: "scenepond_account",
         arguments: {},
       });
       assert.equal(
-        JSON.parse((balA.content as Array<{ text: string }>)[0].text).token_name,
+        (balA.structuredContent as { token_name: string }).token_name,
         "key-for-sk-tenant-alpha",
       );
 
-      // Remote FS sandbox & SSRF protection
+      // Remote FS sandbox & SSRF protection via scenepond_execute
       const fsAttempt = await clientA.callTool({
-        name: "scenepond_upload_image",
-        arguments: { file_path: "/etc/hosts" },
+        name: "scenepond_execute",
+        arguments: {
+          action: "image",
+          prompt: "test",
+          reference_images: ["/etc/hosts"],
+        },
       });
       assert.equal(fsAttempt.isError, true);
       assert.equal(
-        JSON.parse((fsAttempt.content as Array<{ text: string }>)[0].text).code,
+        JSON.parse((fsAttempt.content as Array<{ text: string }>)[0]!.text).code,
         "local_fs_disabled",
       );
 
       const ssrfAttempt = await clientA.callTool({
-        name: "scenepond_upload_image",
-        arguments: { image_url: "http://169.254.169.254/latest/meta-data/" },
+        name: "scenepond_execute",
+        arguments: {
+          action: "image",
+          prompt: "test",
+          reference_images: ["http://169.254.169.254/latest/meta-data/"],
+        },
       });
       assert.equal(ssrfAttempt.isError, true);
       assert.equal(
-        JSON.parse((ssrfAttempt.content as Array<{ text: string }>)[0].text).code,
+        JSON.parse((ssrfAttempt.content as Array<{ text: string }>)[0]!.text).code,
         "ssrf_blocked",
       );
       await clientA.close();
+
+      // 3b. Backward-compatible ?toolset=legacy 10-tool mode
+      const legacyClient = new Client({ name: "legacy-10", version: "1.0.0" });
+      await legacyClient.connect(
+        new StreamableHTTPClientTransport(new URL(`${baseHttp}/mcp?toolset=legacy`), {
+          requestInit: { headers: { Authorization: "Bearer sk-legacy-10" } },
+        }),
+      );
+      assert.equal((await legacyClient.listTools()).tools.length, 10);
+      await legacyClient.close();
+
+      // 3c. End-to-End RSA-OAEP-256 + PKCE S256 CLI Browser Device Auth
+      const credsFile = join(tempDir, "cli-creds", "credentials.json");
+      const loginPromise = runEncryptedBrowserLogin({
+        authRelayOrigin: baseHttp,
+        webOrigin: gatewayBaseUrl,
+        openBrowser: false,
+        credentialsPath: credsFile,
+        onVerificationReady: async (ready) => {
+          // Simulate browser consent page reading /auth/device/info
+          const infoRes = await fetch(
+            `${baseHttp}/auth/device/info?user_code=${encodeURIComponent(ready.userCode)}`,
+          );
+          assert.equal(infoRes.status, 200);
+          const info = (await infoRes.json()) as {
+            public_key: string;
+            public_key_fingerprint: string;
+          };
+          assert.equal(info.public_key_fingerprint, ready.fingerprint);
+
+          // Verify relay strictly rejects plaintext sk-... payloads!
+          const plainAttempt = await fetch(`${baseHttp}/auth/device/approve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user_code: ready.userCode,
+              encrypted_payload: "sk-plaintext-must-be-rejected",
+            }),
+          });
+          assert.equal(plainAttempt.status, 400);
+
+          // Encrypt in "browser" with CLI's ephemeral RSA-2048 OAEP public key
+          const encrypted = encryptApprovalPayloadForCli(info.public_key, {
+            api_key: "sk-browser-e2ee-minted-9988",
+            key_name: "scenepond-cli-test",
+            base_url: gatewayBaseUrl,
+          });
+          const approveRes = await fetch(`${baseHttp}/auth/device/approve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user_code: ready.userCode,
+              encrypted_payload: encrypted,
+              key_name: "scenepond-cli-test",
+            }),
+          });
+          assert.equal(approveRes.status, 200);
+        },
+      });
+
+      const loginOutcome = await loginPromise;
+      assert.equal(loginOutcome.keyName, "scenepond-cli-test");
+      assert.ok(existsSync(credsFile));
+      const modeBits = statSync(credsFile).mode & 0o777;
+      assert.equal(modeBits, 0o600, `Expected 0600 credentials file mode, got ${modeBits.toString(8)}`);
+
+      // Verify ScenepondClient automatically picks up stored credentials when SCENEPOND_API_KEY is unset
+      const prevEnvPath = process.env.SCENEPOND_CREDENTIALS_PATH;
+      process.env.SCENEPOND_CREDENTIALS_PATH = credsFile;
+      try {
+        const autoAuthClient = new ScenepondClient({ baseUrl: gatewayBaseUrl });
+        const autoBal = await autoAuthClient.checkBalance();
+        assert.equal(autoBal.token_name, "key-for-sk-browser-e2ee-minted-9988");
+      } finally {
+        if (prevEnvPath === undefined) delete process.env.SCENEPOND_CREDENTIALS_PATH;
+        else process.env.SCENEPOND_CREDENTIALS_PATH = prevEnvPath;
+      }
 
       // 4. Downward-compatible Legacy SSE (/sse + /messages)
       const sseClient = new Client({ name: "legacy-sse-client", version: "1.0.0" });
@@ -650,15 +773,14 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
       await sseClient.connect(sseTransport);
 
       const sseBal = await sseClient.callTool({
-        name: "scenepond_check_balance",
+        name: "scenepond_account",
         arguments: {},
       });
       assert.equal(
-        JSON.parse((sseBal.content as Array<{ text: string }>)[0].text).token_name,
+        (sseBal.structuredContent as { token_name: string }).token_name,
         "key-for-sk-legacy-sse-user",
       );
 
-      // Verify /healthz tracks active SSE session
       const healthDuringSse = (await (await fetch(`${baseHttp}/healthz`)).json()) as {
         active_sse_sessions: number;
       };
@@ -690,11 +812,55 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     }
   });
 
-  it("communicates cleanly over real stdio CLI subprocess without stdout pollution", async () => {
+  it("executes native CLI subcommands (models, schema, zero-credential --dry-run) and stdio MCP cleanly", async () => {
     const cliJsPath = resolve(__dirname, "../cli.js");
+
+    // 1. CLI `models` subcommand returns pure JSON on stdout
+    const modelsOut = await execFileAsync(process.execPath, [
+      cliJsPath,
+      "models",
+      "seedance",
+      "--recommended",
+      "--base-url",
+      gatewayBaseUrl,
+    ]);
+    const modelsParsed = JSON.parse(modelsOut.stdout);
+    assert.equal(modelsParsed.live_catalog_synced, true);
+    assert.ok(modelsParsed.count >= 1);
+
+    // 2. CLI `video --dry-run` works with ZERO API key / credentials!
+    const cleanCredPath = join(tempDir, "nonexistent-creds.json");
+    const dryOut = await execFileAsync(
+      process.execPath,
+      [
+        cliJsPath,
+        "video",
+        "--prompt",
+        "霓虹雨夜慢推镜头",
+        "--first-frame",
+        "./local_shot.png",
+        "--duration",
+        "5",
+        "--dry-run",
+        "--base-url",
+        gatewayBaseUrl,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH || "",
+          HOME: tempDir,
+          SCENEPOND_CREDENTIALS_PATH: cleanCredPath,
+        },
+      },
+    );
+    const dryParsed = JSON.parse(dryOut.stdout);
+    assert.equal(dryParsed.status, "dry_run");
+    assert.equal(dryParsed.model, "scenepond-js/seedance-2.5/image-to-video");
+
+    // 3. CLI `mcp` subcommand (and pipe fallback) over StdioClientTransport
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: [cliJsPath, "--base-url", gatewayBaseUrl],
+      args: [cliJsPath, "mcp", "--base-url", gatewayBaseUrl],
       env: {
         ...process.env,
         SCENEPOND_API_KEY: "sk-stdio-e2e",
@@ -704,7 +870,7 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     await stdioClient.connect(transport);
 
     const listed = await stdioClient.listTools();
-    assert.equal(listed.tools.length, 10);
+    assert.equal(listed.tools.length, 5);
 
     await stdioClient.close();
   });

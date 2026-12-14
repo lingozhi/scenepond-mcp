@@ -41,6 +41,10 @@ export class BoundedTtlCache<K, V> {
     this.store.set(key, { value, expiresAtMs });
   }
 
+  delete(key: K): boolean {
+    return this.store.delete(key);
+  }
+
   clear(): void {
     this.store.clear();
   }
