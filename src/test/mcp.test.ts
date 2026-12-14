@@ -19,6 +19,7 @@ import {
   redactSecrets,
   resolveImageModelAndParameters,
   ScenepondClient,
+  selectDefaultVideoModel,
   startScenepondHttpServer,
 } from "../index.js";
 
@@ -376,9 +377,55 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
       requestedModel: "openai/gpt-image-2.6/flare/text-to-image",
       prompt: "海报设计",
       resolution: "4K",
+      aspectRatio: "16:9",
       imageRefs: [],
     });
-    assert.equal(gptImage.parameters.image_size, "auto_4K");
+    assert.equal(gptImage.parameters.image_size, "landscape_16_9");
+    assert.equal("resolution" in gptImage.parameters, false);
+    assert.equal("aspect_ratio" in gptImage.parameters, false);
+
+    // First+last frame defaults to bytedance/seedance-2.5/image-to-video (supports end_image_url)
+    assert.equal(
+      selectDefaultVideoModel({
+        firstFrame: "scenepond-input://f1",
+        lastFrame: "scenepond-input://f2",
+      }),
+      "bytedance/seedance-2.5/image-to-video",
+    );
+    // Explicit scenepond-js/*/image-to-video with lastFrame throws clear unsupported_last_frame error
+    assert.throws(
+      () =>
+        buildVideoParameters({
+          modelId: "scenepond-js/seedance-2.5/image-to-video",
+          prompt: "首尾帧",
+          firstFrameRef: "scenepond-input://f1",
+          lastFrameRef: "scenepond-input://f2",
+        }),
+      /unsupported_last_frame|不支持尾帧/,
+    );
+    // Multi-branch anyOf liveSchema omits unsupported resolution field
+    const anyOfDraftParams = buildVideoParameters({
+      modelId: "blackforestlabs/flux-3/text-to-video/draft",
+      prompt: "雾山日出",
+      resolution: "720p",
+      aspectRatio: "16:9",
+      duration: 5,
+      liveSchema: {
+        anyOf: [
+          {
+            additionalProperties: false,
+            properties: {
+              prompt: { type: "string" },
+              aspect_ratio: { type: "string", enum: ["16:9", "9:16"] },
+              duration: { type: "integer" },
+              generate_audio: { type: "boolean" },
+            },
+          },
+        ],
+      },
+    });
+    assert.equal("resolution" in anyOfDraftParams, false);
+    assert.equal(anyOfDraftParams.aspect_ratio, "16:9");
   });
 
   it("completes full studio MCP workflow over InMemoryTransport including live MCP notifications/progress", async () => {

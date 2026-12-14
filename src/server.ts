@@ -1282,6 +1282,7 @@ export function createScenepondMcpServer(
         const chosenModel = selectDefaultVideoModel({
           explicitModel: model,
           firstFrame: firstFrameRef,
+          lastFrame: lastFrameRef,
           referenceImages: imageRefs,
           referenceVideos: reference_videos,
           referenceAudios: reference_audios,

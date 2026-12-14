@@ -33,6 +33,8 @@ export {
 
 export {
   buildVideoParameters,
+  extractLiveSchemaInfo,
+  type LiveSchemaInfo,
   resolveImageInput,
   resolveImageModelAndParameters,
   selectDefaultVideoModel,

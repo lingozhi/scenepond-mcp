@@ -40,21 +40,121 @@ export async function resolveImageInput(
   return uploaded.reference;
 }
 
+export interface LiveSchemaInfo {
+  properties: Record<string, Record<string, unknown>>;
+  strictAdditionalProperties: boolean;
+  allowedAspectRatios: Set<string>;
+  maxImageUrls?: number;
+}
+
+export function extractLiveSchemaInfo(
+  liveSchema?: Record<string, unknown>,
+): LiveSchemaInfo | undefined {
+  if (!liveSchema || typeof liveSchema !== "object") {
+    return undefined;
+  }
+
+  const branches: Array<Record<string, unknown>> = [];
+  if (Array.isArray(liveSchema.anyOf)) {
+    for (const item of liveSchema.anyOf) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        branches.push(item as Record<string, unknown>);
+      }
+    }
+  } else if (Array.isArray(liveSchema.oneOf)) {
+    for (const item of liveSchema.oneOf) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        branches.push(item as Record<string, unknown>);
+      }
+    }
+  } else {
+    branches.push(liveSchema);
+  }
+
+  const mergedProps: Record<string, Record<string, unknown>> = {};
+  const allowedAspectRatios = new Set<string>();
+  let strictCount = 0;
+  let maxImageUrls: number | undefined;
+
+  for (const branch of branches) {
+    if (branch.additionalProperties === false) {
+      strictCount += 1;
+    }
+    const defs =
+      branch.$defs && typeof branch.$defs === "object"
+        ? (branch.$defs as Record<string, unknown>)
+        : undefined;
+    const nativeParams =
+      defs?.nativeParameters && typeof defs.nativeParameters === "object"
+        ? (defs.nativeParameters as Record<string, unknown>)
+        : undefined;
+
+    for (const propSource of [branch.properties, nativeParams?.properties]) {
+      if (
+        !propSource ||
+        typeof propSource !== "object" ||
+        Array.isArray(propSource)
+      ) {
+        continue;
+      }
+      for (const [key, rawRule] of Object.entries(
+        propSource as Record<string, unknown>,
+      )) {
+        const rule =
+          rawRule && typeof rawRule === "object" && !Array.isArray(rawRule)
+            ? (rawRule as Record<string, unknown>)
+            : {};
+        if (!(key in mergedProps)) {
+          mergedProps[key] = rule;
+        }
+        if (key === "aspect_ratio" && Array.isArray(rule.enum)) {
+          for (const val of rule.enum) {
+            if (typeof val === "string") {
+              allowedAspectRatios.add(val);
+            }
+          }
+        }
+        if (key === "image_urls" && typeof rule.maxItems === "number") {
+          maxImageUrls =
+            maxImageUrls === undefined
+              ? rule.maxItems
+              : Math.max(maxImageUrls, rule.maxItems);
+        }
+      }
+    }
+  }
+
+  if (Object.keys(mergedProps).length === 0) {
+    return undefined;
+  }
+
+  return {
+    properties: mergedProps,
+    strictAdditionalProperties:
+      branches.length > 0 && strictCount === branches.length,
+    allowedAspectRatios,
+    maxImageUrls,
+  };
+}
+
 export function selectDefaultVideoModel(options: {
   explicitModel?: string;
   firstFrame?: string;
+  lastFrame?: string;
   referenceImages?: string[];
   referenceVideos?: string[];
   referenceAudios?: string[];
   preferLongTakeLipSync?: boolean;
 }): string {
+  const hasMultiRefs =
+    Boolean(options.referenceImages?.length) ||
+    Boolean(options.referenceVideos?.length) ||
+    Boolean(options.referenceAudios?.length);
+  const hasFirstFrame = Boolean(options.firstFrame?.trim());
+  const hasLastFrame = Boolean(options.lastFrame?.trim());
+
   if (options.explicitModel?.trim()) {
     const model = options.explicitModel.trim();
-    const hasMultiRefs =
-      Boolean(options.referenceImages?.length) ||
-      Boolean(options.referenceVideos?.length) ||
-      Boolean(options.referenceAudios?.length);
-    const hasFirstFrame = Boolean(options.firstFrame?.trim());
 
     // Auto-adapt mode suffix if user passed a text-to-video family ID with image/multi-ref inputs
     if (hasMultiRefs && model.endsWith("/text-to-video")) {
@@ -70,15 +170,13 @@ export function selectDefaultVideoModel(options: {
     ? "alibaba/happywan-jh"
     : "scenepond-js/seedance-2.5";
 
-  const hasMultiRefs =
-    Boolean(options.referenceImages?.length) ||
-    Boolean(options.referenceVideos?.length) ||
-    Boolean(options.referenceAudios?.length);
-
   if (hasMultiRefs) {
     return `${familyPrefix}/reference-to-video`;
   }
-  if (options.firstFrame?.trim()) {
+  if (hasFirstFrame) {
+    if (hasLastFrame && !options.preferLongTakeLipSync) {
+      return "bytedance/seedance-2.5/image-to-video";
+    }
     return `${familyPrefix}/image-to-video`;
   }
   return `${familyPrefix}/text-to-video`;
@@ -107,13 +205,8 @@ export function buildVideoParameters(options: {
     params.prompt = options.prompt.trim();
   }
 
-  const liveProps =
-    options.liveSchema &&
-    typeof options.liveSchema.properties === "object" &&
-    options.liveSchema.properties !== null &&
-    !Array.isArray(options.liveSchema.properties)
-      ? (options.liveSchema.properties as Record<string, unknown>)
-      : undefined;
+  const liveInfo = extractLiveSchemaInfo(options.liveSchema);
+  const liveProps = liveInfo?.properties;
 
   const isWan3 = modelId.startsWith("alibaba/wan-3.0");
   const isMinimax = modelId.startsWith("minimax/h3");
@@ -129,7 +222,11 @@ export function buildVideoParameters(options: {
   const isVideoEdit = modelId.endsWith("/video-edit");
 
   const resolution = options.resolution?.trim();
-  if (resolution && resolution !== "auto") {
+  if (
+    resolution &&
+    resolution !== "auto" &&
+    (!liveProps || "resolution" in liveProps)
+  ) {
     const lowerRes = resolution.toLowerCase();
     if (isMagi2 || isLtx) {
       params.resolution =
@@ -154,11 +251,18 @@ export function buildVideoParameters(options: {
 
   const aspectRatio = options.aspectRatio?.trim();
   if (!isVideoEdit && aspectRatio && aspectRatio !== "auto") {
-    if (isMinimax && modelId.endsWith("/image-to-video")) {
+    if (isMinimax && modelId.includes("/image-to-video")) {
       // MiniMax image-to-video derives aspect ratio from the input frame
     } else if (
       aspectRatio === "adaptive" &&
-      (isJs || isHappywanJh || isMinimax || isMagi2 || isLtx)
+      (isJs ||
+        isHappywanJh ||
+        isMinimax ||
+        isMagi2 ||
+        isLtx ||
+        (liveInfo &&
+          liveInfo.allowedAspectRatios.size > 0 &&
+          !liveInfo.allowedAspectRatios.has("adaptive")))
     ) {
       // Omit adaptive on families that infer ratio when omitted
     } else if (liveProps && !("aspect_ratio" in liveProps)) {
@@ -188,7 +292,9 @@ export function buildVideoParameters(options: {
   }
 
   const generateAudio = options.generateAudio ?? true;
-  if (liveProps) {
+  if (isWan3 && (!liveProps || "audio" in liveProps)) {
+    params.audio = Boolean(generateAudio);
+  } else if (liveProps) {
     if ("generate_audio" in liveProps) {
       const gaRule = liveProps.generate_audio;
       if (
@@ -203,8 +309,6 @@ export function buildVideoParameters(options: {
     } else if ("audio" in liveProps) {
       params.audio = Boolean(generateAudio);
     }
-  } else if (isWan3) {
-    params.audio = Boolean(generateAudio);
   } else if (isCs || isJs || isMs || isHappywanJh || isMinimax) {
     // Audio is enabled natively on these routes without extra parameter
   } else if (
@@ -231,12 +335,32 @@ export function buildVideoParameters(options: {
 
   const firstFrame = options.firstFrameRef?.trim();
   const lastFrame = options.lastFrameRef?.trim();
+  if (lastFrame) {
+    const rejectsTailFrame =
+      isJs ||
+      (liveInfo?.strictAdditionalProperties &&
+        liveProps &&
+        !("end_image_url" in liveProps) &&
+        !("last_frame_url" in liveProps) &&
+        (liveInfo.maxImageUrls === undefined || liveInfo.maxImageUrls < 2));
+    if (rejectsTailFrame) {
+      throw new ScenepondAPIError(
+        `视频模型 ${modelId} 仅支持单张首帧 (first_frame)，不支持尾帧 (last_frame)。如需首尾帧双图控场过渡，请改用 bytedance/seedance-2.5/image-to-video、alibaba/happywan-jh/image-to-video，或不传 model 由系统自动匹配。`,
+        { code: "unsupported_last_frame" },
+      );
+    }
+  }
   if (firstFrame) {
     if (
       modelId === "scenepond-ms/seedance-2.5-flash" ||
       modelId === "scenepond-ms/seedance-2.0"
     ) {
       params.image_urls = lastFrame ? [firstFrame, lastFrame] : [firstFrame];
+    } else if (isWan3 && (!liveProps || "start_image_url" in liveProps)) {
+      params.start_image_url = firstFrame;
+      if (lastFrame) {
+        params.end_image_url = lastFrame;
+      }
     } else if (liveProps) {
       if ("start_image_url" in liveProps && !("image_url" in liveProps)) {
         params.start_image_url = firstFrame;
@@ -250,11 +374,6 @@ export function buildVideoParameters(options: {
         if (lastFrame && "end_image_url" in liveProps) {
           params.end_image_url = lastFrame;
         }
-      }
-    } else if (isWan3) {
-      params.start_image_url = firstFrame;
-      if (lastFrame) {
-        params.end_image_url = lastFrame;
       }
     } else {
       params.image_url = firstFrame;
@@ -327,13 +446,8 @@ export function resolveImageModelAndParameters(options: {
     }
   }
 
-  const liveProps =
-    options.liveSchema &&
-    typeof options.liveSchema.properties === "object" &&
-    options.liveSchema.properties !== null &&
-    !Array.isArray(options.liveSchema.properties)
-      ? (options.liveSchema.properties as Record<string, unknown>)
-      : undefined;
+  const liveInfo = extractLiveSchemaInfo(options.liveSchema);
+  const liveProps = liveInfo?.properties;
 
   const params: Record<string, unknown> = {
     prompt: options.prompt.trim(),
@@ -364,20 +478,30 @@ export function resolveImageModelAndParameters(options: {
     if (aspectRatio && aspectRatio !== "auto") {
       params.aspect_ratio = aspectRatio;
     }
-  } else if (chosenModel.startsWith("openai/gpt-image-2.6/")) {
-    if (resolution === "4K") {
-      params.image_size = "auto_4K";
-    } else if (resolution === "2K") {
-      params.image_size = "auto_2K";
-    }
-    if (aspectRatio && aspectRatio !== "auto" && liveProps && "aspect_ratio" in liveProps) {
-      params.aspect_ratio = aspectRatio;
+  } else if (chosenModel.startsWith("openai/gpt-image-")) {
+    const ratioToImageSize: Record<string, string> = {
+      "1:1": "square_hd",
+      "16:9": "landscape_16_9",
+      "9:16": "portrait_16_9",
+      "4:3": "landscape_4_3",
+      "3:4": "portrait_4_3",
+    };
+    if (aspectRatio && ratioToImageSize[aspectRatio]) {
+      params.image_size = ratioToImageSize[aspectRatio];
     }
   } else {
-    if (resolution && resolution !== "auto" && (!liveProps || "resolution" in liveProps)) {
+    if (
+      resolution &&
+      resolution !== "auto" &&
+      (!liveProps || "resolution" in liveProps)
+    ) {
       params.resolution = resolution;
     }
-    if (aspectRatio && aspectRatio !== "auto" && (!liveProps || "aspect_ratio" in liveProps)) {
+    if (
+      aspectRatio &&
+      aspectRatio !== "auto" &&
+      (!liveProps || "aspect_ratio" in liveProps)
+    ) {
       params.aspect_ratio = aspectRatio;
     }
   }

@@ -77,7 +77,7 @@ export const CURATED_MODELS: CuratedModelInfo[] = [
     id: "scenepond-js/seedance-2.5/image-to-video",
     category: "image-to-video",
     recommended: true,
-    summary: "高性价比主力首帧/首尾帧生有声视频（漫剧尾帧接力、电商 5s 主图视频首选）",
+    summary: "高性价比主力首帧图生有声视频（电商 5s 主图视频首选；如需首尾帧双图过渡请用 bytedance/seedance-2.5/image-to-video）",
     priceHint: "~$0.0471/s (720p audio)",
   },
   {
