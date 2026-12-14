@@ -509,31 +509,46 @@ export async function fetchLivePricingCatalog(
     headers.Authorization = `Bearer ${options.apiKey}`;
   }
 
-  try {
-    const resp = await fetchFn(`${normUrl}/api/pricing`, {
-      method: "GET",
-      headers,
-      signal: combineTimeoutAndSignal(options.timeoutMs ?? 5000, options.signal),
-    });
-    if (!resp.ok) {
+  const maxAttempts = options.signal?.aborted ? 1 : 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const resp = await fetchFn(`${normUrl}/api/pricing`, {
+        method: "GET",
+        headers,
+        signal: combineTimeoutAndSignal(options.timeoutMs ?? 15_000, options.signal),
+      });
+      if (!resp.ok) {
+        if (resp.status >= 500 && attempt < maxAttempts) {
+          continue;
+        }
+        return cached ?? new Map();
+      }
+      const body = await resp.json();
+      const rawList =
+        body &&
+        typeof body === "object" &&
+        Array.isArray((body as { data?: unknown }).data)
+          ? ((body as { data: unknown[] }).data as Array<Record<string, unknown>>)
+          : [];
+      const result = new Map<string, PricingModelRecord>();
+      for (const item of rawList) {
+        if (!item || typeof item !== "object") continue;
+        const name = typeof item.model_name === "string" ? item.model_name.trim() : "";
+        if (!name) continue;
+        result.set(name, item as unknown as PricingModelRecord);
+      }
+      if (result.size > 0) {
+        pricingCache.set(cacheKey, result, Date.now() + PRICING_CACHE_TTL_MS);
+      }
+      return result;
+    } catch {
+      if (attempt < maxAttempts && !options.signal?.aborted) {
+        continue;
+      }
       return cached ?? new Map();
     }
-    const body = (await resp.json()) as Record<string, unknown>;
-    const rows = Array.isArray(body?.data) ? body.data : [];
-    const byModel = new Map<string, PricingModelRecord>();
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const rec = row as PricingModelRecord;
-      const name = typeof rec.model_name === "string" ? rec.model_name.trim() : "";
-      if (name) {
-        byModel.set(name, rec);
-      }
-    }
-    pricingCache.set(cacheKey, byModel, Date.now() + PRICING_CACHE_TTL_MS);
-    return byModel;
-  } catch {
-    return cached ?? new Map();
   }
+  return cached ?? new Map();
 }
 
 export class ScenepondClient {

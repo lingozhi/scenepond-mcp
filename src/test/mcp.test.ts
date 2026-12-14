@@ -432,6 +432,114 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     });
     assert.equal("resolution" in anyOfDraftParams, false);
     assert.equal(anyOfDraftParams.aspect_ratio, "16:9");
+
+    // Multi-branch Wan 3.0 liveSchema selects image_url + audio cleanly, clamping 4k -> 1080p
+    const wanLiveParams = buildVideoParameters({
+      modelId: "alibaba/wan-3.0/image-to-video",
+      prompt: "剑客拔剑",
+      resolution: "4k",
+      aspectRatio: "16:9",
+      duration: 6,
+      generateAudio: true,
+      firstFrameRef: "https://cdn.scenepond.ai/first.png",
+      lastFrameRef: "https://cdn.scenepond.ai/last.png",
+      liveSchema: {
+        anyOf: [
+          {
+            type: "object",
+            additionalProperties: false,
+            required: ["prompt"],
+            properties: {
+              prompt: { type: "string" },
+              aspect_ratio: { const: "adaptive" },
+              resolution: { enum: ["480p", "720p", "1080p"] },
+              image_url: { type: "string" },
+              start_image_url: { type: "string" },
+            },
+          },
+          {
+            type: "object",
+            additionalProperties: false,
+            required: ["prompt", "image_url"],
+            properties: {
+              prompt: { type: "string" },
+              aspect_ratio: { enum: ["adaptive", "16:9", "9:16", "1:1"] },
+              resolution: { enum: ["480p", "720p", "1080p"] },
+              audio: { type: "boolean" },
+              image_url: { type: "string" },
+              end_image_url: { type: "string" },
+            },
+          },
+        ],
+      },
+    });
+    assert.equal(wanLiveParams.image_url, "https://cdn.scenepond.ai/first.png");
+    assert.equal(wanLiveParams.end_image_url, "https://cdn.scenepond.ai/last.png");
+    assert.equal(wanLiveParams.resolution, "1080p");
+    assert.equal(wanLiveParams.audio, true);
+
+    // Downward-safe resolution clamp (480p -> 360p), duration cap (30 -> 15), and unsupported aspect_ratio guard
+    const geminiOmniSchema = {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        prompt: { type: "string" },
+        resolution: { type: "string", enum: ["360p", "720p", "1080p", "4k"] },
+        aspect_ratio: { type: "string", enum: ["16:9", "9:16"] },
+        duration: {
+          allOf: [
+            { type: "integer", minimum: 3, maximum: 15 },
+            { type: "number", maximum: 3600 },
+          ],
+        },
+      },
+    };
+    const omniClamped = buildVideoParameters({
+      modelId: "google/gemini-omni-flash/v1.2/text-to-video",
+      prompt: "海面日落",
+      resolution: "480p",
+      aspectRatio: "16:9",
+      duration: 30,
+      liveSchema: geminiOmniSchema,
+    });
+    assert.equal(omniClamped.resolution, "360p");
+    assert.equal(omniClamped.duration, 15);
+
+    assert.throws(
+      () =>
+        buildVideoParameters({
+          modelId: "google/gemini-omni-flash/v1.2/text-to-video",
+          prompt: "方形测试",
+          resolution: "720p",
+          aspectRatio: "1:1",
+          duration: 5,
+          liveSchema: geminiOmniSchema,
+        }),
+      /unsupported_aspect_ratio|不支持画幅比例/,
+    );
+
+    // Case-insensitive + downward image resolution matching (4K -> 2k on lowercase enum)
+    const grokImg = resolveImageModelAndParameters({
+      requestedModel: "xai/grok-imagine-image/v2.0/text-to-image",
+      prompt: "科幻城市",
+      resolution: "4K",
+      aspectRatio: "16:9",
+      imageRefs: [],
+      liveSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          prompt: { type: "string" },
+          resolution: {
+            anyOf: [{ type: "string", enum: ["1k", "1.5k", "2k"] }, { type: "null" }],
+          },
+          aspect_ratio: {
+            anyOf: [{ type: "string", enum: ["16:9", "9:16", "1:1"] }, { type: "null" }],
+          },
+        },
+      },
+    });
+    assert.equal(grokImg.parameters.resolution, "2k");
   });
 
   it("completes progressive 5-tool MCP workflow (outputSchema + structuredContent + dry_run) over InMemoryTransport", async () => {

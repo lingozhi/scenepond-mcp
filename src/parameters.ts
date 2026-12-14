@@ -45,8 +45,166 @@ export async function resolveImageInput(
 export interface LiveSchemaInfo {
   properties: Record<string, Record<string, unknown>>;
   strictAdditionalProperties: boolean;
+  allowedResolutions: Set<string>;
   allowedAspectRatios: Set<string>;
+  allowedDurations: Set<number>;
+  minDuration?: number;
+  maxDuration?: number;
   maxImageUrls?: number;
+}
+
+function collectStringEnums(node: unknown, target: Set<string>): void {
+  if (!node || typeof node !== "object" || Array.isArray(node)) {
+    return;
+  }
+  const rec = node as Record<string, unknown>;
+  if (typeof rec.const === "string") {
+    target.add(rec.const);
+  }
+  if (Array.isArray(rec.enum)) {
+    for (const val of rec.enum) {
+      if (typeof val === "string") {
+        target.add(val);
+      }
+    }
+  }
+  for (const key of ["anyOf", "oneOf", "allOf"] as const) {
+    const list = rec[key];
+    if (Array.isArray(list)) {
+      for (const sub of list) {
+        collectStringEnums(sub, target);
+      }
+    }
+  }
+}
+
+interface DurationRuleBounds {
+  min?: number;
+  max?: number;
+  enums: number[];
+}
+
+function extractDurationBoundsFromRule(node: unknown): DurationRuleBounds {
+  if (!node || typeof node !== "object" || Array.isArray(node)) {
+    return { enums: [] };
+  }
+  const rec = node as Record<string, unknown>;
+  let min: number | undefined;
+  let max: number | undefined;
+  const enums: number[] = [];
+
+  if (typeof rec.minimum === "number" && rec.minimum > 0) {
+    min = rec.minimum;
+  }
+  if (typeof rec.maximum === "number" && rec.maximum > 0 && rec.maximum < 3600) {
+    max = rec.maximum;
+  }
+  if (typeof rec.const === "number" && rec.const > 0) {
+    enums.push(rec.const);
+  }
+  if (Array.isArray(rec.enum)) {
+    for (const val of rec.enum) {
+      if (typeof val === "number" && val > 0) {
+        enums.push(val);
+      }
+    }
+  }
+
+  if (Array.isArray(rec.allOf)) {
+    for (const sub of rec.allOf) {
+      const subB = extractDurationBoundsFromRule(sub);
+      if (subB.min !== undefined) {
+        min = min === undefined ? subB.min : Math.max(min, subB.min);
+      }
+      if (subB.max !== undefined) {
+        max = max === undefined ? subB.max : Math.min(max, subB.max);
+      }
+      enums.push(...subB.enums);
+    }
+  }
+
+  for (const unionKey of ["anyOf", "oneOf"] as const) {
+    const list = rec[unionKey];
+    if (Array.isArray(list)) {
+      let unionMin: number | undefined;
+      let unionMax: number | undefined;
+      for (const sub of list) {
+        const subB = extractDurationBoundsFromRule(sub);
+        if (subB.min !== undefined) {
+          unionMin = unionMin === undefined ? subB.min : Math.min(unionMin, subB.min);
+        }
+        if (subB.max !== undefined) {
+          unionMax = unionMax === undefined ? subB.max : Math.max(unionMax, subB.max);
+        }
+        enums.push(...subB.enums);
+      }
+      if (unionMin !== undefined) {
+        min = min === undefined ? unionMin : Math.max(min, unionMin);
+      }
+      if (unionMax !== undefined) {
+        max = max === undefined ? unionMax : Math.min(max, unionMax);
+      }
+    }
+  }
+
+  return { min, max, enums };
+}
+
+const VIDEO_RESOLUTION_TIERS = [
+  "360p",
+  "480p",
+  "720p",
+  "768p",
+  "1080p",
+  "2k",
+  "4k",
+] as const;
+
+const IMAGE_RESOLUTION_TIERS = ["1k", "1.5k", "2k", "4k", "8k"] as const;
+
+function clampResolutionToAllowed(
+  candidate: string,
+  allowed: Set<string>,
+  tiers: readonly string[],
+): string {
+  if (allowed.size === 0 || allowed.has(candidate)) {
+    return candidate;
+  }
+  const byLower = new Map<string, string>();
+  for (const val of allowed) {
+    if (!byLower.has(val.toLowerCase())) {
+      byLower.set(val.toLowerCase(), val);
+    }
+  }
+  const lowerCandidate = candidate.toLowerCase();
+  const exactCaseInsensitive = byLower.get(lowerCandidate);
+  if (exactCaseInsensitive) {
+    return exactCaseInsensitive;
+  }
+
+  const requestedIdx = tiers.indexOf(lowerCandidate);
+  if (requestedIdx >= 0) {
+    for (let i = requestedIdx - 1; i >= 0; i -= 1) {
+      const match = byLower.get(tiers[i]);
+      if (match) {
+        return match;
+      }
+    }
+    for (let i = requestedIdx + 1; i < tiers.length; i += 1) {
+      const match = byLower.get(tiers[i]);
+      if (match) {
+        return match;
+      }
+    }
+  }
+
+  for (const tier of tiers) {
+    const match = byLower.get(tier);
+    if (match) {
+      return match;
+    }
+  }
+  return candidate;
 }
 
 export function extractLiveSchemaInfo(
@@ -57,24 +215,37 @@ export function extractLiveSchemaInfo(
   }
 
   const branches: Array<Record<string, unknown>> = [];
-  if (Array.isArray(liveSchema.anyOf)) {
-    for (const item of liveSchema.anyOf) {
-      if (item && typeof item === "object" && !Array.isArray(item)) {
-        branches.push(item as Record<string, unknown>);
+  if (
+    (liveSchema.properties && typeof liveSchema.properties === "object") ||
+    (liveSchema.$defs && typeof liveSchema.$defs === "object")
+  ) {
+    branches.push(liveSchema);
+  }
+  for (const unionKey of ["anyOf", "oneOf"] as const) {
+    const list = liveSchema[unionKey];
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        if (
+          item &&
+          typeof item === "object" &&
+          !Array.isArray(item) &&
+          ("type" in item || "$defs" in item || branches.length === 0)
+        ) {
+          branches.push(item as Record<string, unknown>);
+        }
       }
     }
-  } else if (Array.isArray(liveSchema.oneOf)) {
-    for (const item of liveSchema.oneOf) {
-      if (item && typeof item === "object" && !Array.isArray(item)) {
-        branches.push(item as Record<string, unknown>);
-      }
-    }
-  } else {
+  }
+  if (branches.length === 0) {
     branches.push(liveSchema);
   }
 
   const mergedProps: Record<string, Record<string, unknown>> = {};
+  const allowedResolutions = new Set<string>();
   const allowedAspectRatios = new Set<string>();
+  const allowedDurations = new Set<number>();
+  let minDuration: number | undefined;
+  let maxDuration: number | undefined;
   let strictCount = 0;
   let maxImageUrls: number | undefined;
 
@@ -109,11 +280,24 @@ export function extractLiveSchemaInfo(
         if (!(key in mergedProps)) {
           mergedProps[key] = rule;
         }
-        if (key === "aspect_ratio" && Array.isArray(rule.enum)) {
-          for (const val of rule.enum) {
-            if (typeof val === "string") {
-              allowedAspectRatios.add(val);
-            }
+        if (key === "resolution") {
+          collectStringEnums(rule, allowedResolutions);
+        }
+        if (key === "aspect_ratio") {
+          collectStringEnums(rule, allowedAspectRatios);
+        }
+        if (key === "duration") {
+          const durB = extractDurationBoundsFromRule(rule);
+          if (durB.min !== undefined) {
+            minDuration =
+              minDuration === undefined ? durB.min : Math.min(minDuration, durB.min);
+          }
+          if (durB.max !== undefined) {
+            maxDuration =
+              maxDuration === undefined ? durB.max : Math.max(maxDuration, durB.max);
+          }
+          for (const val of durB.enums) {
+            allowedDurations.add(val);
           }
         }
         if (key === "image_urls" && typeof rule.maxItems === "number") {
@@ -121,6 +305,21 @@ export function extractLiveSchemaInfo(
             maxImageUrls === undefined
               ? rule.maxItems
               : Math.max(maxImageUrls, rule.maxItems);
+        }
+      }
+    }
+  }
+
+  // Also check branch-level / root-level allOf if/then clauses for aspect_ratio enums when top-level aspect_ratio had an open `{}` branch
+  if (allowedAspectRatios.size === 0 && Array.isArray(liveSchema.allOf)) {
+    for (const clause of liveSchema.allOf) {
+      if (clause && typeof clause === "object" && !Array.isArray(clause)) {
+        const cObj = clause as Record<string, unknown>;
+        if (cObj.properties && typeof cObj.properties === "object") {
+          const arProp = (cObj.properties as Record<string, unknown>).aspect_ratio;
+          if (arProp) {
+            collectStringEnums(arProp, allowedAspectRatios);
+          }
         }
       }
     }
@@ -134,7 +333,11 @@ export function extractLiveSchemaInfo(
     properties: mergedProps,
     strictAdditionalProperties:
       branches.length > 0 && strictCount === branches.length,
+    allowedResolutions,
     allowedAspectRatios,
+    allowedDurations,
+    minDuration,
+    maxDuration,
     maxImageUrls,
   };
 }
@@ -223,6 +426,14 @@ export function buildVideoParameters(options: {
   const isHappywanJh = modelId.startsWith("alibaba/happywan-jh/");
   const isVideoEdit = modelId.endsWith("/video-edit");
 
+  const hasVisualInput = Boolean(
+    options.firstFrameRef?.trim() ||
+      options.lastFrameRef?.trim() ||
+      options.imageRefs?.length ||
+      options.videoRefs?.length ||
+      options.sourceVideoUrl?.trim(),
+  );
+
   const resolution = options.resolution?.trim();
   if (
     resolution &&
@@ -230,25 +441,37 @@ export function buildVideoParameters(options: {
     (!liveProps || "resolution" in liveProps)
   ) {
     const lowerRes = resolution.toLowerCase();
+    let mappedRes: string;
     if (isMagi2 || isLtx) {
-      params.resolution =
-        isMagi2 || lowerRes === "480p" ? "1080p" : resolution;
+      mappedRes =
+        isMagi2 || (isLtx && !liveInfo?.allowedResolutions.size && lowerRes === "480p")
+          ? "1080p"
+          : resolution;
     } else if (isMinimax) {
       const resMap: Record<string, string> = modelId.startsWith("minimax/h3/")
-        ? { "480p": "480P", "720p": "768P", "1080p": "2K", "4k": "4K" }
+        ? { "480p": "768P", "720p": "768P", "1080p": "2K", "4k": "4K" }
         : { "480p": "480P", "720p": "768P", "1080p": "1080P", "4k": "1080P" };
-      params.resolution = resMap[lowerRes] ?? resolution.toUpperCase();
-    } else if (isMs && lowerRes === "4k") {
-      params.resolution = "4K";
+      mappedRes = resMap[lowerRes] ?? resolution.toUpperCase();
+    } else if (isMs && lowerRes === "4k" && !liveInfo?.allowedResolutions.size) {
+      mappedRes = "4K";
     } else if (
       (modelId.includes("seedance-2.5-flash") ||
         modelId.includes("seedance-2.0-mini")) &&
       (lowerRes === "1080p" || lowerRes === "4k")
     ) {
-      params.resolution = "720p";
+      mappedRes = "720p";
     } else {
-      params.resolution = resolution;
+      mappedRes = resolution;
     }
+
+    if (liveInfo && liveInfo.allowedResolutions.size > 0) {
+      mappedRes = clampResolutionToAllowed(
+        mappedRes,
+        liveInfo.allowedResolutions,
+        VIDEO_RESOLUTION_TIERS,
+      );
+    }
+    params.resolution = mappedRes;
   }
 
   const aspectRatio = options.aspectRatio?.trim();
@@ -257,7 +480,8 @@ export function buildVideoParameters(options: {
       // MiniMax image-to-video derives aspect ratio from the input frame
     } else if (
       aspectRatio === "adaptive" &&
-      (isJs ||
+      (!hasVisualInput ||
+        isJs ||
         isHappywanJh ||
         isMinimax ||
         isMagi2 ||
@@ -266,9 +490,18 @@ export function buildVideoParameters(options: {
           liveInfo.allowedAspectRatios.size > 0 &&
           !liveInfo.allowedAspectRatios.has("adaptive")))
     ) {
-      // Omit adaptive on families that infer ratio when omitted
+      // Omit adaptive when there is no visual reference or on families that infer ratio when omitted
     } else if (liveProps && !("aspect_ratio" in liveProps)) {
       // Respect live schema if aspect_ratio is not accepted
+    } else if (
+      liveInfo &&
+      liveInfo.allowedAspectRatios.size > 0 &&
+      !liveInfo.allowedAspectRatios.has(aspectRatio)
+    ) {
+      throw new ScenepondAPIError(
+        `视频模型 ${modelId} 不支持画幅比例 "${aspectRatio}"（仅支持: ${Array.from(liveInfo.allowedAspectRatios).join(", ")}）。`,
+        { code: "unsupported_aspect_ratio" },
+      );
     } else {
       params.aspect_ratio = aspectRatio;
     }
@@ -276,7 +509,14 @@ export function buildVideoParameters(options: {
 
   if (!isVideoEdit && options.duration !== undefined && options.duration > 0) {
     const dur = Math.trunc(options.duration);
-    if (isLtx) {
+    if (liveInfo && liveInfo.allowedDurations.size > 0) {
+      const sortedAllowed = Array.from(liveInfo.allowedDurations).sort(
+        (a, b) => a - b,
+      );
+      params.duration = sortedAllowed.reduce((prev, curr) =>
+        Math.abs(curr - dur) < Math.abs(prev - dur) ? curr : prev,
+      );
+    } else if (isLtx) {
       const allowed = modelId.endsWith("/pro")
         ? [6, 8, 10]
         : [6, 8, 10, 12, 14, 16, 18, 20];
@@ -284,12 +524,21 @@ export function buildVideoParameters(options: {
         Math.abs(curr - dur) < Math.abs(prev - dur) ? curr : prev,
       );
     } else {
+      let minDur = isWan3 ? 2 : 4;
       let maxDur = isHappywan ? 45 : 30;
       if (modelId.includes("seedance-2.0") || isMinimax) {
         maxDur = 15;
       }
-      const minClamped = isWan3 ? dur : Math.max(4, dur);
-      params.duration = Math.min(minClamped, maxDur);
+      if (isMinimax) {
+        minDur = 5;
+      }
+      if (liveInfo?.minDuration !== undefined) {
+        minDur = liveInfo.minDuration;
+      }
+      if (liveInfo?.maxDuration !== undefined) {
+        maxDur = liveInfo.maxDuration;
+      }
+      params.duration = Math.min(Math.max(minDur, dur), maxDur);
     }
   }
 
@@ -358,7 +607,7 @@ export function buildVideoParameters(options: {
       modelId === "scenepond-ms/seedance-2.0"
     ) {
       params.image_urls = lastFrame ? [firstFrame, lastFrame] : [firstFrame];
-    } else if (isWan3 && (!liveProps || "start_image_url" in liveProps)) {
+    } else if (isWan3 && !liveProps) {
       params.start_image_url = firstFrame;
       if (lastFrame) {
         params.end_image_url = lastFrame;
@@ -471,13 +720,30 @@ export function resolveImageModelAndParameters(options: {
     chosenModel.startsWith("google/nano-banana-3/")
   ) {
     if (resolution && resolution !== "auto") {
-      if (chosenModel.startsWith("bytedance/seedream/") && resolution === "4K") {
-        params.resolution = "2K";
-      } else {
-        params.resolution = resolution;
+      let mappedImgRes =
+        chosenModel.startsWith("bytedance/seedream/") && resolution === "4K"
+          ? "2K"
+          : resolution;
+      if (liveInfo && liveInfo.allowedResolutions.size > 0) {
+        mappedImgRes = clampResolutionToAllowed(
+          mappedImgRes,
+          liveInfo.allowedResolutions,
+          IMAGE_RESOLUTION_TIERS,
+        );
       }
+      params.resolution = mappedImgRes;
     }
     if (aspectRatio && aspectRatio !== "auto") {
+      if (
+        liveInfo &&
+        liveInfo.allowedAspectRatios.size > 0 &&
+        !liveInfo.allowedAspectRatios.has(aspectRatio)
+      ) {
+        throw new ScenepondAPIError(
+          `图像模型 ${chosenModel} 不支持画幅比例 "${aspectRatio}"（仅支持: ${Array.from(liveInfo.allowedAspectRatios).join(", ")}）。`,
+          { code: "unsupported_aspect_ratio" },
+        );
+      }
       params.aspect_ratio = aspectRatio;
     }
   } else if (chosenModel.startsWith("openai/gpt-image-")) {
@@ -497,13 +763,30 @@ export function resolveImageModelAndParameters(options: {
       resolution !== "auto" &&
       (!liveProps || "resolution" in liveProps)
     ) {
-      params.resolution = resolution;
+      params.resolution =
+        liveInfo && liveInfo.allowedResolutions.size > 0
+          ? clampResolutionToAllowed(
+              resolution,
+              liveInfo.allowedResolutions,
+              IMAGE_RESOLUTION_TIERS,
+            )
+          : resolution;
     }
     if (
       aspectRatio &&
       aspectRatio !== "auto" &&
       (!liveProps || "aspect_ratio" in liveProps)
     ) {
+      if (
+        liveInfo &&
+        liveInfo.allowedAspectRatios.size > 0 &&
+        !liveInfo.allowedAspectRatios.has(aspectRatio)
+      ) {
+        throw new ScenepondAPIError(
+          `图像模型 ${chosenModel} 不支持画幅比例 "${aspectRatio}"（仅支持: ${Array.from(liveInfo.allowedAspectRatios).join(", ")}）。`,
+          { code: "unsupported_aspect_ratio" },
+        );
+      }
       params.aspect_ratio = aspectRatio;
     }
   }
