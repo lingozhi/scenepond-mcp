@@ -1,4 +1,4 @@
-# @scenepond/mcp-server 🎬 — Scenepond 全量工作室官方 MCP 服务
+# scenepond-mcp 🎬 — Scenepond 全量工作室官方 MCP 服务
 
 面向 **AI 漫剧 / 短剧工作室**、**电商视觉团队** 与 **AI Agent 开发者** 打造的 [Scenepond (`https://open.scenepond.ai`)](https://open.scenepond.ai) 官方 **Model Context Protocol (MCP)** 服务包。
 
@@ -24,16 +24,16 @@
 
 前往 [https://open.scenepond.ai](https://open.scenepond.ai) 创建一枚 `sk-...` API Key 后：
 
-### 方式一：本地 `npx` / Node 接入（Claude Desktop / Cursor / Cherry Studio / Windsurf 推荐）
+### 方式一：本地 `npx` 一键接入（Claude Desktop / Cursor / Cherry Studio / Windsurf 推荐）
 
-发布到 npm 后可直接使用 `npx -y @scenepond/mcp-server`（本地开发调试时将 `command`/`args` 指向编译后的 `dist/cli.js`）：
+已发布至 npm 官方源，可直接使用 `npx -y scenepond-mcp`：
 
 ```json
 {
   "mcpServers": {
     "scenepond": {
       "command": "npx",
-      "args": ["-y", "@scenepond/mcp-server"],
+      "args": ["-y", "scenepond-mcp"],
       "env": {
         "SCENEPOND_API_KEY": "sk-你的Scenepond密钥",
         "SCENEPOND_OUTPUT_DIR": "~/Downloads/scenepond"
@@ -53,7 +53,7 @@
 ### 方式二：Claude Code 一键添加
 
 ```bash
-claude mcp add scenepond -e SCENEPOND_API_KEY=sk-你的密钥 -- npx -y @scenepond/mcp-server
+claude mcp add scenepond -e SCENEPOND_API_KEY=sk-你的密钥 -- npx -y scenepond-mcp
 ```
 
 ### 方式三：部署为官网远程云端服务（Streamable HTTP `/mcp` + Legacy SSE `/sse` 双兼容）

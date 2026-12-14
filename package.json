@@ -1,9 +1,9 @@
 {
-  "name": "@scenepond/mcp-server",
+  "name": "scenepond-mcp",
   "mcpName": "ai.scenepond/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Official Model Context Protocol (MCP) server for Scenepond (open.scenepond.ai) — multimodal AI video, image, storyboard director, and studio workflows",
-  "homepage": "https://open.scenepond.ai",
+  "homepage": "https://open.scenepond.ai/zh/integrations/mcp",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lingozhi/scenepond-mcp.git"
@@ -11,7 +11,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "scenepond-mcp": "./dist/cli.js"
+    "scenepond-mcp": "dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -22,9 +22,7 @@
     }
   },
   "files": [
-    "dist/*.js",
-    "dist/*.d.ts",
-    "dist/*.map",
+    "dist",
     "server.json",
     "README.md",
     "LICENSE"
@@ -34,9 +32,10 @@
   },
   "scripts": {
     "prepare": "npm run build",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "build:test": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/test/*.test.js",
+    "test": "npm run build:test && node --test dist/test/*.test.js",
     "start": "node dist/cli.js",
     "start:http": "node dist/cli.js --transport http"
   },

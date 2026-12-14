@@ -615,7 +615,7 @@ export class ScenepondClient {
     if (input.filePath?.trim()) {
       if (!this.config.allowLocalFilesystem) {
         throw new ScenepondAPIError(
-          "当前处于远程 HTTP 多租户安全模式，不支持读取服务端本地文件路径。请改传公网 image_url、data:image/...;base64,... 或在本地使用 npx -y @scenepond/mcp-server (stdio 模式)。",
+          "当前处于远程 HTTP 多租户安全模式，不支持读取服务端本地文件路径。请改传公网 image_url、data:image/...;base64,... 或在本地使用 npx -y scenepond-mcp (stdio 模式)。",
           { code: "local_fs_disabled", statusCode: 403 },
         );
       }
