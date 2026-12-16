@@ -8,13 +8,19 @@ Official **2026 Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progress
 
 ## 1. Quick Start: Agent Skills + CLI (Recommended, Zero Context Bloat)
 
-### Install Official Agent Skill (Claude Code, Cursor, Codex, Antigravity, Windsurf, OpenCode)
+### Install Official Agent Skills (Claude Code, Cursor, Codex, Antigravity, Windsurf, OpenCode)
 
 ```bash
 npx skills add https://open.scenepond.ai
 # or directly from GitHub:
 npx skills add lingozhi/scenepond-mcp
 ```
+
+Includes **4 specialized Agent Skills** auto-discovered by `skills.sh`:
+- **`scenepond`** — Full multimodal CLI workflow (`models` → `schema` → `--dry-run` → `video` / `image` / `director` / `task`).
+- **`landing-page-media-generator`** — Generates palette-matched 2K/4K hero visuals, bento cards, OG banners, and 5s ambient background videos directly into `public/` for web apps.
+- **`ai-short-drama-director`** — Converts novel chapters/scripts into 9:16 multi-shot storyboards, 2K character sheets, Seedance 2.5 voiced action cuts, and HappyWan 45s lip-sync dialogue long takes.
+- **`ecommerce-sku-studio`** — Transforms local white-background product photos (`--image ./sku.png`) into geometry-preserving 2K/4K lifestyle scenes and 5s storefront motion videos.
 
 ### Install CLI & 1-Click Encrypted Browser Sign-In
 
