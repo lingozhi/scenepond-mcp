@@ -1,5 +1,7 @@
 # Scenepond CLI, Agent Skills & Progressive MCP (`scenepond`)
 
+[![scenepond-mcp MCP server](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp/badges/score.svg)](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp)
+
 Official **2026 Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progressive-Disclosure MCP Server** for **[Scenepond](https://open.scenepond.ai)** — 75+ multimodal AI video (`Seedance 2.5`, `HappyWan 45s` lip-sync), 4K product & character image (`Nano Banana 3`, `Seedream 5.5`, `GPT Image 2.6`), and storyboard director models under one balance.
 
 ---
@@ -94,6 +96,10 @@ Or in `claude_desktop_config.json` / `.cursor/mcp.json`:
 ```
 
 *(Pass `--legacy-tools` or connect to `https://mcp.scenepond.ai/mcp?toolset=legacy` if an existing workflow relies on the v0.1 10-tool names.)*
+
+### Try Online on Glama
+
+Browse the MCP server tools, check its quality score, or test the server online using the [MCP Inspector](https://glama.ai/mcp/inspector) on the [Glama MCP server listing](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp).
 
 ---
 
