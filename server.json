@@ -3,7 +3,7 @@
   "name": "ai.scenepond/mcp",
   "title": "Scenepond Studio CLI & Progressive MCP",
   "description": "Progressive AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI + MCP.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "websiteUrl": "https://open.scenepond.ai/en/integrations/mcp",
   "repository": {
     "url": "https://github.com/lingozhi/scenepond-mcp",
