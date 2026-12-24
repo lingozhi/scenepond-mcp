@@ -1,6 +1,6 @@
 ---
 name: ai-short-drama-director
-description: Turn novel chapters or short-drama scripts into 9:16 multi-shot storyboards, consistent 2K character turnaround sheets, Seedance 2.5 voiced action cuts, and HappyWan 45-second lip-sync dialogue long takes via the official `scenepond` CLI. Use when producing AI short dramas, anime/manga episodes (AI 漫剧), vertical reels, or multi-shot voiced videos.
+description: Turn novel chapters or short-drama scripts into 9:16 multi-shot storyboards, consistent 2K character turnaround sheets, Seedance 2.6 & Kling 4.5 voiced fast-cut action scenes, and HappyWan 45-second lip-sync dialogue long takes via the official `scenepond` CLI. Use when producing AI short dramas, anime/manga episodes (AI 漫剧), vertical reels, or multi-shot voiced videos.
 ---
 
 # AI Short-Drama & Anime Episode Director (`scenepond`)
@@ -44,7 +44,7 @@ npx -y scenepond image \
 
 ### Stage C — Route each shot to the optimal voiced video model
 
-- **5–10s high-motion action, combat sakuga, & foley cuts**: use `scenepond-js/seedance-2.5/reference-to-video` (`--image ./episode-01/refs/lin-wan.png`) or `scenepond-js/seedance-2.5/image-to-video` (`--first-frame ...`).
+- **5–15s high-motion action, combat sakuga, & 9-grid multi-shot cuts**: use `scenepond-js/seedance-2.6/reference-to-video` (`--image ./episode-01/refs/lin-wan.png`), `scenepond-js/seedance-2.6/image-to-video`, or `scenepond-ks/kling-v4.5-preview/image-to-video` (pass a 3×3 storyboard sheet as `--first-frame` for 15–28s multi-angle battles).
 - **15–45s uninterrupted multi-sentence spoken dialogue long takes**: use `alibaba/happywan-jh/image-to-video` with `--long-take` (or `--duration 15`).
 - **Spoken lip-sync prompt rule**: Put the exact spoken line inside quotation marks, specify vocal tone, and separate foreground voice from ambient foley.
 

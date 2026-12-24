@@ -1,6 +1,6 @@
 ---
 name: scenepond
-description: Generate AI videos (Seedance 2.5 voiced video, HappyWan 45s lip-sync long takes), 4K product & character images (Nano Banana 3, Seedream 5.5, GPT Image 2.6), and multi-shot storyboards via the official `scenepond` CLI. Use when the user asks to generate/edit videos or images, swap e-commerce product backgrounds, break scripts into storyboards, or call Scenepond models.
+description: Generate AI videos (Seedance 2.6 & 2.5 voiced video, Kling 4.5 15s & 9-grid multi-shot video, HappyWan 45s lip-sync long takes), 4K product & character images (Nano Banana 3, Seedream 5.5, GPT Image 2.6), and multi-shot storyboards via the official `scenepond` CLI. Use when the user asks to generate/edit videos or images, swap e-commerce product backgrounds, break scripts into storyboards, or call Scenepond models.
 ---
 
 # Scenepond CLI (`scenepond`)
@@ -32,8 +32,9 @@ npx -y scenepond schema scenepond-js/seedance-2.5/image-to-video
 ```
 
 ### Studio default model cheat sheet
-- **Voiced video (4–30s, best value)**: `scenepond-js/seedance-2.5/text-to-video` or `scenepond-js/seedance-2.5/image-to-video` (single first frame) or `scenepond-js/seedance-2.5/reference-to-video` (multi-character consistency).
-- **First + last frame transition video**: `bytedance/seedance-2.5/image-to-video` (supports `--first-frame` + `--last-frame` + `Idempotency-Key` receipt recovery).
+- **Flagship voiced video (Seedance 2.6 & 2.5)**: `scenepond-js/seedance-2.6/text-to-video`, `scenepond-js/seedance-2.6-flash/text-to-video`, `scenepond-js/seedance-2.5/text-to-video`, `scenepond-js/seedance-2.6/image-to-video` (single first frame), or `scenepond-js/seedance-2.6/reference-to-video` (multi-character consistency).
+- **15s fast-cut & 9-grid storyboard multi-shot video (Kling 4.5)**: `scenepond-ks/kling-v4.5-preview/text-to-video` or `scenepond-ks/kling-v4.5-preview/image-to-video` (pass a 3×3 storyboard grid as `--first-frame` for 15–28s multi-angle shots).
+- **First + last frame transition video**: `bytedance/seedance-2.6/image-to-video` or `bytedance/seedance-2.5/image-to-video` (supports `--first-frame` + `--last-frame` + `Idempotency-Key` receipt recovery).
 - **45-second lip-sync long take**: `alibaba/happywan-jh/image-to-video` or `alibaba/happywan-jh/text-to-video` (`--long-take` / `--duration 45`).
 - **Character keyframe / text-to-image**: `bytedance/seedream/v5.5/text-to-image` (1K/2K) or `google/nano-banana-3/text-to-image` (1K/2K/4K).
 - **100% geometry-preserving product scene swap**: `google/nano-banana-3/edit` (`--image ./sku.png --resolution 2K`).

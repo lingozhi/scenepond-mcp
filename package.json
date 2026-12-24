@@ -2,8 +2,8 @@
   "name": "scenepond",
   "mcpName": "ai.scenepond/mcp",
   "version": "0.2.0",
-  "description": "Official Scenepond CLI, Agent Skills & Progressive MCP — AI video (Seedance 2.5, HappyWan 45s), 4K SKU image retouch, and storyboard director",
-  "homepage": "https://open.scenepond.ai/zh/integrations/mcp",
+  "description": "Official Scenepond CLI, Agent Skills & Progressive MCP — AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K SKU image retouch, and storyboard director",
+  "homepage": "https://open.scenepond.ai/en/integrations/mcp",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lingozhi/scenepond-mcp.git"
