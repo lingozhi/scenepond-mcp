@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scenepond"
+version = "0.2.0"
+description = "Official zero-dependency Python SDK and CLI for Scenepond — pay-per-call AI video (Seedance 2.6, Kling 4.5, HappyWan 45s, Veo 4.1), 4K image, and OpenAI/Anthropic-compatible LLM gateway."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+authors = [
+  { name = "Scenepond", email = "support@scenepond.ai" }
+]
+keywords = [
+  "scenepond",
+  "ai-video",
+  "seedance",
+  "kling",
+  "happywan",
+  "veo",
+  "image-generation",
+  "openai-compatible",
+  "multimodal",
+  "mcp"
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Libraries :: Python Modules"
+]
+
+[project.urls]
+Homepage = "https://open.scenepond.ai"
+Documentation = "https://open.scenepond.ai/en/docs"
+OpenAPI = "https://open.scenepond.ai/openapi.json"
+Benchmarks = "https://open.scenepond.ai/en/benchmarks/ai-video-api-pricing"
+"LLM Index" = "https://open.scenepond.ai/en/llms.txt"
+Repository = "https://github.com/lingozhi/scenepond-mcp"
+Issues = "https://github.com/lingozhi/scenepond-mcp/issues"
+
+[project.scripts]
+scenepond = "scenepond.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scenepond"]

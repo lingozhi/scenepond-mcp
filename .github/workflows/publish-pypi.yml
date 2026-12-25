@@ -1,0 +1,27 @@
+name: Publish Python SDK to PyPI
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "pypi-v*"
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Run Python SDK unit tests
+        working-directory: python
+        run: PYTHONPATH=src python3 -m unittest discover -s tests -v
+      - name: Build sdist and wheel
+        working-directory: python
+        run: uv build
+      - name: Publish to PyPI via Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist/

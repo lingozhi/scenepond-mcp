@@ -109,6 +109,33 @@ Browse the MCP server tools, check its quality score, or test the server online 
 
 ---
 
+## 3. Official Zero-Dependency Python SDK & CLI (`python/`)
+
+For Python applications, data pipelines, and `uvx` agent toolchains, use the zero-dependency Python 3.9+ package in [`python/`](./python/README.md):
+
+```bash
+pip install scenepond
+# or run without installing:
+uvx scenepond models seedance
+```
+
+```python
+from scenepond import ScenepondClient
+
+client = ScenepondClient()  # Reads SCENEPOND_API_KEY or ~/.config/scenepond/credentials.json
+preview = client.create_task(
+    "scenepond-js/seedance-2.6-flash/text-to-video",
+    {"prompt": "Rain-soaked neon street dolly-in with ambient thunder", "duration": 5},
+    dry_run=True,
+)
+```
+
+- **OpenAPI 3.1 Specification**: `https://open.scenepond.ai/openapi.json`
+- **Live Video API Pricing Benchmark Dataset**: `https://open.scenepond.ai/en/benchmarks/ai-video-api-pricing`
+- **LLM Documentation Index (`llms.txt`)**: `https://open.scenepond.ai/en/llms.txt`
+
+---
+
 ## License
 
 MIT

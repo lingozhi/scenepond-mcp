@@ -1,0 +1,21 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Scenepond Multimodal AI Gateway, CLI, Python SDK & MCP",
+  "description": "Unified pay-per-call AI video (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync, Veo 4.1), 4K image (Nano Banana 3, Seedream 5.5, GPT Image 2.6), and OpenAI/Anthropic-compatible LLM gateway, CLI, Python SDK, and Progressive MCP server.",
+  "excludeFolders": [
+    "node_modules",
+    "dist",
+    "src/test",
+    "python/tests",
+    "python/dist",
+    ".git"
+  ],
+  "rules": [
+    "Use https://open.scenepond.ai/v1 (or Cloudflare edge https://api.scenepond.ai/v1) with Authorization: Bearer $SCENEPOND_API_KEY.",
+    "Discover live enabled model IDs and JSON parameter schemas before generating media via `scenepond models`, `scenepond schema <model_id>`, or GET https://open.scenepond.ai/api/pricing (no API key required for catalog discovery).",
+    "For chat and reasoning LLMs, use standard OpenAI SDKs (`POST /v1/chat/completions` or `POST /v1/responses`) or Anthropic SDKs (`POST /v1/messages` on base URL `https://open.scenepond.ai`).",
+    "For 4K image and voiced video generation, submit async tasks via `POST /v1/tasks` with `{ \"model\": \"...\", \"parameters\": { ... } }` and always pass an `Idempotency-Key` header (8-128 alphanumeric/underscore/hyphen characters) so network timeouts can recover via `GET /v1/tasks/receipts/{idempotency_key}` without double billing.",
+    "Upload local reference images via `POST /v1/media/images` (multipart `file` field) and pass the returned `scenepond-input://...` URI into `image_url`, `first_frame_image`, or `image_urls`.",
+    "Never blindly resubmit an in-progress task on timeout: poll `GET /v1/tasks/{task_id}` until status is `succeeded`, then fetch signed download URLs from `GET /v1/tasks/{task_id}/artifacts`. Failed tasks settle at $0 (`error.charged === false`)."
+  ]
+}
