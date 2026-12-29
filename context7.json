@@ -12,10 +12,10 @@
   ],
   "rules": [
     "Use https://open.scenepond.ai/v1 (or Cloudflare edge https://api.scenepond.ai/v1) with Authorization: Bearer $SCENEPOND_API_KEY.",
-    "Discover live enabled model IDs and JSON parameter schemas before generating media via `scenepond models`, `scenepond schema <model_id>`, or GET https://open.scenepond.ai/api/pricing (no API key required for catalog discovery).",
-    "For chat and reasoning LLMs, use standard OpenAI SDKs (`POST /v1/chat/completions` or `POST /v1/responses`) or Anthropic SDKs (`POST /v1/messages` on base URL `https://open.scenepond.ai`).",
-    "For 4K image and voiced video generation, submit async tasks via `POST /v1/tasks` with `{ \"model\": \"...\", \"parameters\": { ... } }` and always pass an `Idempotency-Key` header (8-128 alphanumeric/underscore/hyphen characters) so network timeouts can recover via `GET /v1/tasks/receipts/{idempotency_key}` without double billing.",
-    "Upload local reference images via `POST /v1/media/images` (multipart `file` field) and pass the returned `scenepond-input://...` URI into `image_url`, `first_frame_image`, or `image_urls`.",
-    "Never blindly resubmit an in-progress task on timeout: poll `GET /v1/tasks/{task_id}` until status is `succeeded`, then fetch signed download URLs from `GET /v1/tasks/{task_id}/artifacts`. Failed tasks settle at $0 (`error.charged === false`)."
+    "Discover live enabled model IDs and JSON schemas via `scenepond models`, `scenepond schema <id>`, or GET https://open.scenepond.ai/api/pricing (no API key needed).",
+    "For chat/reasoning LLMs, use OpenAI SDKs (`POST /v1/chat/completions` or `/v1/responses`) or Anthropic SDKs (`POST /v1/messages` on `https://open.scenepond.ai`).",
+    "Submit 4K image and voiced video jobs via `POST /v1/tasks` with `Idempotency-Key` (8-128 chars) so timeouts recover via `GET /v1/tasks/receipts/{key}` without double billing.",
+    "Upload local reference images via `POST /v1/media/images` (multipart `file`) and pass the returned `scenepond-input://...` URI into `image_url` or `first_frame_image`.",
+    "Never blindly resubmit in-progress tasks: poll `GET /v1/tasks/{task_id}` until `succeeded`, then call `GET /v1/tasks/{task_id}/artifacts`. Failed tasks charge $0 (`error.charged === false`)."
   ]
 }
