@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "scenepond": {
+      "command": "npx",
+      "args": ["-y", "scenepond", "mcp"]
+    }
+  }
+}

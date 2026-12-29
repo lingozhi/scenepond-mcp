@@ -1,0 +1,22 @@
+{
+  "name": "scenepond",
+  "version": "0.2.1",
+  "description": "Official Scenepond Agent-First CLI, 4 Skills & Progressive MCP — AI video (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync), 4K SKU scene swap, landing-page media generator, and storyboard director.",
+  "contextFileName": "GEMINI.md",
+  "settings": [
+    {
+      "name": "Scenepond API Key",
+      "description": "Scenepond API key (sk-...). Create a key at https://open.scenepond.ai/keys or run `npx -y scenepond auth login`.",
+      "envVar": "SCENEPOND_API_KEY",
+      "sensitive": true
+    }
+  ],
+  "mcpServers": {
+    "scenepond": {
+      "httpUrl": "https://mcp.scenepond.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SCENEPOND_API_KEY}"
+      }
+    }
+  }
+}

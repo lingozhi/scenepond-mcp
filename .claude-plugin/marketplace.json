@@ -1,0 +1,31 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "scenepond-marketplace",
+  "owner": {
+    "name": "Scenepond",
+    "email": "support@scenepond.ai"
+  },
+  "metadata": {
+    "description": "Official Scenepond Claude Code plugin bundle: 4 zero-context Agent Skills (landing-page media, AI short-drama director, e-commerce SKU studio, multimodal CLI) + 5-tool Progressive MCP server.",
+    "version": "0.2.1"
+  },
+  "plugins": [
+    {
+      "name": "scenepond",
+      "source": "./",
+      "description": "Generate voiced AI videos (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync), 4K landing-page & SKU hero images, and multi-shot storyboards directly from Claude Code with $0 dry-run preview.",
+      "version": "0.2.1",
+      "category": "media",
+      "homepage": "https://open.scenepond.ai/en/cli",
+      "tags": [
+        "ai-video",
+        "4k-image",
+        "landing-page",
+        "ecommerce",
+        "short-drama",
+        "mcp",
+        "cli"
+      ]
+    }
+  ]
+}

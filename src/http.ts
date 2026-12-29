@@ -327,8 +327,92 @@ export function createScenepondHttpServer(
             legacy_sse: ssePath,
             legacy_messages: messagesPath,
             cli_device_auth: "/auth/device/start",
+            server_card: "/.well-known/mcp/server-card.json",
           },
           active_sse_sessions: activeSseSessions.size,
+        }),
+      );
+      return;
+    }
+
+    // 2a. RFC 8615 / SEP-1649 MCP Server Card discovery for zero-config clients & crawlers
+    if (
+      (req.method === "GET" || req.method === "HEAD") &&
+      (pathname === "/.well-known/mcp/server-card.json" ||
+        pathname === "/.well-known/mcp.json")
+    ) {
+      const protoHeader = req.headers["x-forwarded-proto"];
+      const proto =
+        typeof protoHeader === "string" && protoHeader.trim()
+          ? protoHeader.split(",")[0]!.trim()
+          : "https";
+      const hostHeader = req.headers["x-forwarded-host"] || req.headers.host;
+      const origin =
+        typeof hostHeader === "string" && hostHeader.trim()
+          ? `${proto}://${hostHeader.split(",")[0]!.trim()}`
+          : "https://mcp.scenepond.ai";
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          name: "ai.scenepond/mcp",
+          title: "Scenepond Agent-First CLI, Skills & Progressive MCP",
+          version: SERVER_VERSION,
+          description:
+            "5-tool Progressive MCP server, pure-JSON CLI (npx scenepond / uvx scenepond), and 4 zero-context Agent Skills for AI video (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync), 4K landing-page & SKU images, and multi-shot storyboards.",
+          websiteUrl: "https://open.scenepond.ai/en/cli",
+          documentationUrl: "https://open.scenepond.ai/en/integrations/mcp",
+          skillsIndexUrl: "https://open.scenepond.ai/.well-known/skills/index.json",
+          openApiUrl: "https://open.scenepond.ai/openapi.json",
+          repository: {
+            url: "https://github.com/lingozhi/scenepond-mcp",
+            source: "github",
+          },
+          remotes: [
+            {
+              type: "streamable-http",
+              url: `${origin}${endpointPath}`,
+              headers: [
+                {
+                  name: "Authorization",
+                  description: "Bearer <YOUR_SCENEPOND_API_KEY>",
+                  isRequired: true,
+                  isSecret: true,
+                },
+              ],
+            },
+            {
+              type: "sse",
+              url: `${origin}${ssePath}`,
+              headers: [
+                {
+                  name: "Authorization",
+                  description: "Bearer <YOUR_SCENEPOND_API_KEY>",
+                  isRequired: true,
+                  isSecret: true,
+                },
+              ],
+            },
+          ],
+          packages: [
+            {
+              registryType: "npm",
+              identifier: "scenepond",
+              version: SERVER_VERSION,
+              transport: { type: "stdio" },
+              cliInstall: "npm install -g scenepond && scenepond auth login",
+            },
+          ],
+          authentication: {
+            type: "bearer",
+            header: "Authorization",
+            scheme: "Bearer",
+            deviceLoginCommand: "npx -y scenepond auth login",
+          },
         }),
       );
       return;

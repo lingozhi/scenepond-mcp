@@ -16,6 +16,19 @@ npx skills add https://open.scenepond.ai
 npx skills add lingozhi/scenepond-mcp
 ```
 
+### Install as Claude Code Plugin Marketplace Bundle (Skills + MCP in 1 Command)
+
+```text
+/plugin marketplace add lingozhi/scenepond-mcp
+/plugin install scenepond@scenepond-marketplace
+```
+
+### Install as Google Gemini CLI Extension
+
+```bash
+gemini extensions install https://github.com/lingozhi/scenepond-mcp
+```
+
 Includes **4 specialized Agent Skills** auto-discovered by `skills.sh`:
 - **`scenepond`** — Full multimodal CLI workflow (`models` → `schema` → `--dry-run` → `video` / `image` / `director` / `task`).
 - **`landing-page-media-generator`** — Generates palette-matched 2K/4K hero visuals, bento cards, OG banners, and 5s ambient background videos directly into `public/` for web apps.

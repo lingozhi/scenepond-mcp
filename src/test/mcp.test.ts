@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -17,6 +18,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
   BoundedTtlCache,
   buildVideoParameters,
+  createScenepondHttpServer,
   createScenepondMcpServer,
   encryptApprovalPayloadForCli,
   redactSecrets,
@@ -981,5 +983,24 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
     assert.equal(listed.tools.length, 5);
 
     await stdioClient.close();
+  });
+
+  it("serves /.well-known/mcp/server-card.json and /.well-known/mcp.json for zero-config MCP discovery", async () => {
+    const httpSrv = createScenepondHttpServer({ baseUrl: gatewayBaseUrl });
+    await new Promise<void>((r) => httpSrv.listen(0, "127.0.0.1", r));
+    try {
+      const addr = httpSrv.address() as AddressInfo;
+      const base = `http://127.0.0.1:${addr.port}`;
+      for (const p of ["/.well-known/mcp/server-card.json", "/.well-known/mcp.json"]) {
+        const resp = await fetch(`${base}${p}`);
+        assert.equal(resp.status, 200);
+        const card = (await resp.json()) as Record<string, unknown>;
+        assert.equal(card.name, "ai.scenepond/mcp");
+        assert.equal(card.websiteUrl, "https://open.scenepond.ai/en/cli");
+        assert.ok(Array.isArray(card.remotes) && card.remotes.length >= 1);
+      }
+    } finally {
+      await new Promise<void>((r) => httpSrv.close(() => r()));
+    }
   });
 });

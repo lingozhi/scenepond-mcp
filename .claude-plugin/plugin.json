@@ -1,0 +1,25 @@
+{
+  "name": "scenepond",
+  "version": "0.2.1",
+  "description": "Agent-First CLI, 4 Zero-Context Skills & 5-Tool Progressive MCP for AI video (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync), 4K landing-page & e-commerce visuals, and storyboard direction.",
+  "author": {
+    "name": "Scenepond",
+    "email": "support@scenepond.ai",
+    "url": "https://open.scenepond.ai/en/cli"
+  },
+  "homepage": "https://open.scenepond.ai/en/cli",
+  "repository": "https://github.com/lingozhi/scenepond-mcp",
+  "license": "MIT",
+  "keywords": [
+    "ai-video",
+    "image-generation",
+    "landing-page",
+    "ecommerce",
+    "storyboard",
+    "seedance",
+    "kling",
+    "happywan",
+    "mcp",
+    "cli"
+  ]
+}
