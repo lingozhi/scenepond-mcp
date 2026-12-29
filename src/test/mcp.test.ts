@@ -999,6 +999,19 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
         assert.equal(card.websiteUrl, "https://open.scenepond.ai/en/cli");
         assert.ok(Array.isArray(card.remotes) && card.remotes.length >= 1);
       }
+      const catalogResp = await fetch(`${base}/.well-known/ai-catalog.json`);
+      assert.equal(catalogResp.status, 200);
+      assert.match(catalogResp.headers.get("content-type") || "", /application\/ai-catalog\+json/);
+      const aiCatalog = (await catalogResp.json()) as { specVersion: string; entries: Array<{ type: string }> };
+      assert.equal(aiCatalog.specVersion, "1.0");
+      assert.equal(aiCatalog.entries[0]?.type, "application/mcp-server-card+json");
+
+      const sep2127Resp = await fetch(`${base}/mcp/server-card`);
+      assert.equal(sep2127Resp.status, 200);
+      assert.match(sep2127Resp.headers.get("content-type") || "", /application\/mcp-server-card\+json/);
+      const sep2127 = (await sep2127Resp.json()) as { description: string; $schema: string };
+      assert.ok(sep2127.description.length <= 100);
+      assert.match(sep2127.$schema, /server-card\.schema\.json/);
     } finally {
       await new Promise<void>((r) => httpSrv.close(() => r()));
     }

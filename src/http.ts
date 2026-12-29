@@ -335,10 +335,13 @@ export function createScenepondHttpServer(
       return;
     }
 
-    // 2a. RFC 8615 / SEP-1649 MCP Server Card discovery for zero-config clients & crawlers
+    // 2a. SEP-2127 Server Card (/mcp/server-card) & AI Catalog (/.well-known/ai-catalog.json) + SEP-1649 Server Card
     if (
       (req.method === "GET" || req.method === "HEAD") &&
-      (pathname === "/.well-known/mcp/server-card.json" ||
+      (pathname === "/mcp/server-card" ||
+        pathname === `${endpointPath}/server-card` ||
+        pathname === "/.well-known/ai-catalog.json" ||
+        pathname === "/.well-known/mcp/server-card.json" ||
         pathname === "/.well-known/mcp.json")
     ) {
       const protoHeader = req.headers["x-forwarded-proto"];
@@ -352,6 +355,103 @@ export function createScenepondHttpServer(
           ? `${proto}://${hostHeader.split(",")[0]!.trim()}`
           : "https://mcp.scenepond.ai";
       res.setHeader("Cache-Control", "public, max-age=300");
+
+      if (pathname === "/.well-known/ai-catalog.json") {
+        res.writeHead(200, { "Content-Type": "application/ai-catalog+json; charset=utf-8" });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            specVersion: "1.0",
+            host: {
+              identifier: origin,
+              displayName: "Scenepond",
+              documentationUrl: "https://open.scenepond.ai/en/cli",
+            },
+            entries: [
+              {
+                identifier: "urn:air:scenepond.ai:mcp:scenepond",
+                displayName: "Scenepond CLI, Skills & Progressive MCP",
+                description:
+                  "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
+                type: "application/mcp-server-card+json",
+                url: `${origin}${endpointPath}/server-card`,
+              },
+              {
+                identifier: "urn:air:scenepond.ai:server-json:scenepond",
+                displayName: "Scenepond CLI & Progressive MCP Package",
+                type: "application/mcp-server+json",
+                data: {
+                  $schema:
+                    "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+                  name: "ai.scenepond/mcp",
+                  title: "Scenepond CLI, Skills & Progressive MCP",
+                  description:
+                    "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
+                  version: "0.2.1",
+                  websiteUrl: "https://open.scenepond.ai/en/cli",
+                  repository: {
+                    url: "https://github.com/lingozhi/scenepond-mcp",
+                    source: "github",
+                  },
+                  packages: [
+                    {
+                      registryType: "npm",
+                      registryBaseUrl: "https://registry.npmjs.org",
+                      identifier: "scenepond",
+                      version: SERVER_VERSION,
+                      transport: { type: "stdio" },
+                    },
+                  ],
+                  remotes: [
+                    {
+                      type: "streamable-http",
+                      url: `${origin}${endpointPath}`,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+        return;
+      }
+
+      if (pathname === "/mcp/server-card" || pathname === `${endpointPath}/server-card`) {
+        res.writeHead(200, { "Content-Type": "application/mcp-server-card+json; charset=utf-8" });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            $schema:
+              "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+            name: "ai.scenepond/mcp",
+            title: "Scenepond CLI, Skills & Progressive MCP",
+            description:
+              "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
+            version: "0.2.1",
+            websiteUrl: "https://open.scenepond.ai/en/cli",
+            remotes: [
+              {
+                type: "streamable-http",
+                url: `${origin}${endpointPath}`,
+                supportedProtocolVersions: [
+                  "2025-11-25",
+                  "2025-06-18",
+                  "2025-03-26",
+                  "2024-11-05",
+                ],
+              },
+            ],
+          }),
+        );
+        return;
+      }
+
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       if (req.method === "HEAD") {
         res.end();
