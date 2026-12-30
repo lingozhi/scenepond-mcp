@@ -1,5 +1,7 @@
 # Scenepond CLI, Agent Skills & Progressive MCP (`scenepond`)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-lingozhi-scenepond-mcp-36b0b695/badge.svg)](https://www.tensorblock.co/mcp/servers/github-lingozhi-scenepond-mcp-36b0b695)
+
 [![scenepond-mcp MCP server](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp/badges/score.svg)](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp)
 
 Official **2026 Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progressive-Disclosure MCP Server** for **[Scenepond](https://open.scenepond.ai)** — 75+ multimodal AI video (`Seedance 2.5`, `HappyWan 45s` lip-sync), 4K product & character image (`Nano Banana 3`, `Seedream 5.5`, `GPT Image 2.6`), and storyboard director models under one balance.
