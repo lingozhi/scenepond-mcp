@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.scenepond/mcp",
-  "title": "Scenepond Studio CLI & Progressive MCP",
-  "description": "Progressive AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI + MCP.",
-  "version": "0.2.1",
-  "websiteUrl": "https://open.scenepond.ai/en/integrations/mcp",
+  "title": "Scenepond Pay-Per-Second Voiced AI Video & 4K Image MCP",
+  "description": "Pay-per-second lip-sync AI video (Seedance 2.6, Kling 4.5, HappyWan 45s) & 4K image CLI + MCP.",
+  "version": "0.2.2",
+  "websiteUrl": "https://open.scenepond.ai/en/integrations/mcp?utm_source=mcp_registry",
   "repository": {
     "url": "https://github.com/lingozhi/scenepond-mcp",
     "source": "github"
@@ -21,7 +21,7 @@
       "environmentVariables": [
         {
           "name": "SCENEPOND_API_KEY",
-          "description": "Optional if signed in via `scenepond auth login`; otherwise Scenepond API Key (sk-...)",
+          "description": "Optional after `npx -y scenepond auth login`; or get a key ($1 start) at https://open.scenepond.ai/en/keys?utm_source=mcp_registry",
           "isRequired": false,
           "isSecret": true
         },

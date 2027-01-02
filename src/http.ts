@@ -341,6 +341,7 @@ export function createScenepondHttpServer(
       (pathname === "/mcp/server-card" ||
         pathname === `${endpointPath}/server-card` ||
         pathname === "/.well-known/ai-catalog.json" ||
+        pathname === "/.well-known/mcp/server.json" ||
         pathname === "/.well-known/mcp/server-card.json" ||
         pathname === "/.well-known/mcp.json")
     ) {
@@ -356,6 +357,46 @@ export function createScenepondHttpServer(
           : "https://mcp.scenepond.ai";
       res.setHeader("Cache-Control", "public, max-age=300");
 
+      const officialServerJson = {
+        $schema:
+          "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        name: "ai.scenepond/mcp",
+        title: "Scenepond Pay-Per-Second Voiced AI Video & 4K Image MCP",
+        description:
+          "Pay-per-second lip-sync AI video (Seedance 2.6, Kling 4.5, HappyWan 45s) & 4K image CLI + MCP.",
+        version: "0.2.2",
+        websiteUrl: "https://open.scenepond.ai/en/integrations/mcp?utm_source=mcp_registry",
+        repository: {
+          url: "https://github.com/lingozhi/scenepond-mcp",
+          source: "github",
+        },
+        packages: [
+          {
+            registryType: "npm",
+            registryBaseUrl: "https://registry.npmjs.org",
+            identifier: "scenepond",
+            version: SERVER_VERSION,
+            transport: { type: "stdio" },
+          },
+        ],
+        remotes: [
+          {
+            type: "streamable-http",
+            url: `${origin}${endpointPath}`,
+          },
+        ],
+      };
+
+      if (pathname === "/.well-known/mcp/server.json") {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        res.end(JSON.stringify(officialServerJson));
+        return;
+      }
+
       if (pathname === "/.well-known/ai-catalog.json") {
         res.writeHead(200, { "Content-Type": "application/ai-catalog+json; charset=utf-8" });
         if (req.method === "HEAD") {
@@ -368,50 +409,22 @@ export function createScenepondHttpServer(
             host: {
               identifier: origin,
               displayName: "Scenepond",
-              documentationUrl: "https://open.scenepond.ai/en/cli",
+              documentationUrl: "https://open.scenepond.ai/en/cli?utm_source=mcp_registry",
             },
             entries: [
               {
                 identifier: "urn:air:scenepond.ai:mcp:scenepond",
-                displayName: "Scenepond CLI, Skills & Progressive MCP",
+                displayName: "Scenepond Pay-Per-Second Voiced AI Video & 4K Image MCP",
                 description:
-                  "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
+                  "Pay-per-second lip-sync AI video (Seedance 2.6, Kling 4.5, HappyWan 45s) & 4K image CLI + MCP.",
                 type: "application/mcp-server-card+json",
                 url: `${origin}${endpointPath}/server-card`,
               },
               {
                 identifier: "urn:air:scenepond.ai:server-json:scenepond",
-                displayName: "Scenepond CLI & Progressive MCP Package",
+                displayName: "Scenepond Pay-Per-Second Voiced AI Video & 4K Image MCP",
                 type: "application/mcp-server+json",
-                data: {
-                  $schema:
-                    "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-                  name: "ai.scenepond/mcp",
-                  title: "Scenepond CLI, Skills & Progressive MCP",
-                  description:
-                    "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
-                  version: "0.2.1",
-                  websiteUrl: "https://open.scenepond.ai/en/cli",
-                  repository: {
-                    url: "https://github.com/lingozhi/scenepond-mcp",
-                    source: "github",
-                  },
-                  packages: [
-                    {
-                      registryType: "npm",
-                      registryBaseUrl: "https://registry.npmjs.org",
-                      identifier: "scenepond",
-                      version: SERVER_VERSION,
-                      transport: { type: "stdio" },
-                    },
-                  ],
-                  remotes: [
-                    {
-                      type: "streamable-http",
-                      url: `${origin}${endpointPath}`,
-                    },
-                  ],
-                },
+                data: officialServerJson,
               },
             ],
           }),
@@ -430,11 +443,11 @@ export function createScenepondHttpServer(
             $schema:
               "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
             name: "ai.scenepond/mcp",
-            title: "Scenepond CLI, Skills & Progressive MCP",
+            title: "Scenepond Pay-Per-Second Voiced AI Video & 4K Image MCP",
             description:
-              "AI video (Seedance 2.6, Kling 4.5, HappyWan 45s), 4K image & storyboard CLI, Skills & MCP.",
-            version: "0.2.1",
-            websiteUrl: "https://open.scenepond.ai/en/cli",
+              "Pay-per-second lip-sync AI video (Seedance 2.6, Kling 4.5, HappyWan 45s) & 4K image CLI + MCP.",
+            version: "0.2.2",
+            websiteUrl: "https://open.scenepond.ai/en/cli?utm_source=mcp_registry",
             remotes: [
               {
                 type: "streamable-http",
@@ -460,12 +473,16 @@ export function createScenepondHttpServer(
       res.end(
         JSON.stringify({
           name: "ai.scenepond/mcp",
-          title: "Scenepond Agent-First CLI, Skills & Progressive MCP",
-          version: SERVER_VERSION,
+          title: "Scenepond Pay-Per-Second Voiced AI Video, 4K Image CLI & Progressive MCP",
+          version: "0.2.2",
           description:
-            "5-tool Progressive MCP server, pure-JSON CLI (npx scenepond / uvx scenepond), and 4 zero-context Agent Skills for AI video (Seedance 2.6, Kling 4.5, HappyWan 45s lip-sync), 4K landing-page & SKU images, and multi-shot storyboards.",
-          websiteUrl: "https://open.scenepond.ai/en/cli",
-          documentationUrl: "https://open.scenepond.ai/en/integrations/mcp",
+            "5-tool Progressive MCP server, pure-JSON CLI (npx scenepond / uvx scenepond), and 4 zero-context Agent Skills for pay-per-second lip-sync AI video (Seedance 2.6 from $0.0162/s, Kling 4.5 $0.0353/s, HappyWan 45s $0.0176/s), 4K SKU images, and multi-shot storyboards.",
+          websiteUrl: "https://open.scenepond.ai/en/cli?utm_source=mcp_registry",
+          documentationUrl: "https://open.scenepond.ai/en/integrations/mcp?utm_source=mcp_registry",
+          apiKeyOnboardingUrl: "https://open.scenepond.ai/en/keys?utm_source=mcp_registry",
+          officialRegistryManifestUrl: "https://open.scenepond.ai/.well-known/mcp/server.json",
+          cursorOneClickInstallUrl:
+            "cursor://anysphere.cursor-deeplink/mcp/install?name=scenepond&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNjZW5lcG9uZCIsIm1jcCJdfQ%3D%3D",
           skillsIndexUrl: "https://open.scenepond.ai/.well-known/skills/index.json",
           openApiUrl: "https://open.scenepond.ai/openapi.json",
           repository: {

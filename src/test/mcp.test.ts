@@ -996,9 +996,23 @@ describe("Scenepond MCP Server End-to-End & Production Hardening Suite", () => {
         assert.equal(resp.status, 200);
         const card = (await resp.json()) as Record<string, unknown>;
         assert.equal(card.name, "ai.scenepond/mcp");
-        assert.equal(card.websiteUrl, "https://open.scenepond.ai/en/cli");
+        assert.equal(card.websiteUrl, "https://open.scenepond.ai/en/cli?utm_source=mcp_registry");
+        assert.ok(String(card.cursorOneClickInstallUrl || "").startsWith("cursor://anysphere.cursor-deeplink/mcp/install?name=scenepond&config="));
         assert.ok(Array.isArray(card.remotes) && card.remotes.length >= 1);
       }
+      const registryResp = await fetch(`${base}/.well-known/mcp/server.json`);
+      assert.equal(registryResp.status, 200);
+      const registryJson = (await registryResp.json()) as {
+        $schema: string;
+        version: string;
+        title: string;
+        description: string;
+        websiteUrl: string;
+      };
+      assert.equal(registryJson.version, "0.2.2");
+      assert.ok(registryJson.title.length <= 100);
+      assert.ok(registryJson.description.length <= 100);
+      assert.match(registryJson.websiteUrl, /utm_source=mcp_registry/);
       const catalogResp = await fetch(`${base}/.well-known/ai-catalog.json`);
       assert.equal(catalogResp.status, 200);
       assert.match(catalogResp.headers.get("content-type") || "", /application\/ai-catalog\+json/);

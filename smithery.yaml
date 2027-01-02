@@ -6,7 +6,7 @@ startCommand:
       scenepondApiKey:
         type: string
         title: Scenepond API Key
-        description: Scenepond API key (sk-...). Optional locally after running `npx -y scenepond auth login`.
+        description: Scenepond API key (sk-...) — create at https://open.scenepond.ai/en/keys?utm_source=mcp_registry&utm_medium=smithery ($1 non-expiring start) or sign in locally via `npx -y scenepond auth login`.
       outputDir:
         type: string
         title: Local Output Directory
