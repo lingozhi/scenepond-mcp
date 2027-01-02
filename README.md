@@ -2,7 +2,7 @@
 
 [![scenepond-mcp MCP server](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp/badges/score.svg)](https://glama.ai/mcp/servers/lingozhi/scenepond-mcp)
 
-Official **2026 Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progressive-Disclosure MCP Server** for **[Scenepond](https://open.scenepond.ai)** — 75+ multimodal AI video (`Seedance 2.5`, `HappyWan 45s` lip-sync), 4K product & character image (`Nano Banana 3`, `Seedream 5.5`, `GPT Image 2.6`), and storyboard director models under one balance.
+Official **Agent-First CLI**, **Agent Skills (`SKILL.md`)**, and **Progressive-Disclosure MCP Server** for **[Scenepond](https://open.scenepond.ai?ref=github_mcp)** — **98 live multimodal endpoints**: AI video (`Seedance 2.6` `$0.0265/s`, **`Seedance 2.0 Mini · JS` `$0.0132/s` drafts**, `Kling 4.5 Preview · KS` `$0.0353/s` 3–45s & 3×3 9-grid, `HappyWan · JH` `$0.0176/s` 45s lip-sync, `Muse Video 2 · NS` `$0.0096/s`), 4K image (`Nano Banana 3`, `Seedream 5.5`, `GPT Image 2.6`), and OpenAI/Anthropic-compatible LLMs (`DeepSeek Flash` `$0.099/1M` off-peak, `GPT-6 Luna` `$0.10/1M`) — **`$1` non-expiring balance**, **automatic `$0` settlement (`error.charged: false`) on failed tasks**, and [1-click pre-filled Studio trial](https://open.scenepond.ai/en/studio?mode=videos&model=scenepond-js%2Fseedance-2.6-flash%2Ftext-to-video&remix=1&clip=seedance-dialogue&ref=github_mcp).
 
 ---
 
@@ -32,7 +32,7 @@ gemini extensions install https://github.com/lingozhi/scenepond-mcp
 Includes **4 specialized Agent Skills** auto-discovered by `skills.sh`:
 - **`scenepond`** — Full multimodal CLI workflow (`models` → `schema` → `--dry-run` → `video` / `image` / `director` / `task`).
 - **`landing-page-media-generator`** — Generates palette-matched 2K/4K hero visuals, bento cards, OG banners, and 5s ambient background videos directly into `public/` for web apps.
-- **`ai-short-drama-director`** — Converts novel chapters/scripts into 9:16 multi-shot storyboards, 2K character sheets, Seedance 2.5 voiced action cuts, and HappyWan 45s lip-sync dialogue long takes.
+- **`ai-short-drama-director`** — Converts novel chapters/scripts into 9:16 multi-shot storyboards, 2K character sheets, Seedance 2.6 / 2.0 Mini drafts, Kling 4.5 3×3 9-grid action sequences, and HappyWan 45s lip-sync dialogue long takes.
 - **`ecommerce-sku-studio`** — Transforms local white-background product photos (`--image ./sku.png`) into geometry-preserving 2K/4K lifestyle scenes and 5s storefront motion videos.
 
 ### Install CLI & 1-Click Encrypted Browser Sign-In
@@ -51,7 +51,7 @@ Results are pure JSON on `stdout`; progress logs go to `stderr` (pipe directly t
 ```bash
 # 1. Discover live models & inspect exact JSON Schema (free, no credentials required)
 scenepond models "seedance" --recommended
-scenepond schema scenepond-js/seedance-2.5/image-to-video
+scenepond schema scenepond-js/seedance-2.6-flash/image-to-video
 
 # 2. Preview normalized request payload with zero charge (--dry-run)
 scenepond video --prompt "Neon rainy alley slow dolly-in" --first-frame ./shot1.png --dry-run
